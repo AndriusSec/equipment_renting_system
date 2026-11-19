@@ -1,0 +1,26 @@
+@rootURL = http://localhost:5178
+
+GET {{rootURL}}/weatherforecast/
+Accept: application/json
+
+###
+GET {{rootURL}}/api/equipment
+Accept: application/json
+
+###
+GET {{rootURL}}/api/equipment/3
+Accept: application/json
+
+###
+POST {{rootURL}}/api/equipment
+Content-Type: application/json
+{
+  "id": 5,
+  "name": "Benzopjuklas",
+  "inventoryNumber": "IR-005",
+  "description": "Galingas bei nenaudotas benzopjuklas",
+  "categoryId": 2
+}
+
+###
+PUT {{rootURL}}/api/equipment

@@ -23,4 +23,15 @@ Content-Type: application/json
 }
 
 ###
-PUT {{rootURL}}/api/equipment
+PUT {{rootURL}}/api/equipment/3
+Content-Type: application/json
+{
+  "id": 3,
+  "name": "Benzopjuklas",
+  "inventoryNumber": "IR-003",
+  "description": "Isvestas remontuoti",
+  "categoryId": 2
+}
+
+###
+DELETE {{rootURL}}/api/equipment/3

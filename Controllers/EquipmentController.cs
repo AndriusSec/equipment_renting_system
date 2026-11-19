@@ -90,5 +90,19 @@ namespace PROJEKTAS.Controllers
             return NoContent();
         }
 
+        [HttpDelete("{id}")]
+        public IActionResult DeleteEquipment(int id)
+        {
+            var equipment = equipmentItems.FirstOrDefault(x => x.Id == id);
+            if (equipment == null)
+            {
+                return NotFound();
+            }
+
+            equipmentItems.Remove(equipment);
+            return NoContent();
+        }
+
+
     }
 }

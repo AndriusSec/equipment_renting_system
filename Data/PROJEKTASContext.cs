@@ -1,0 +1,53 @@
+﻿using Microsoft.EntityFrameworkCore;
+using PROJEKTAS.Models;
+
+namespace PROJEKTAS.Data
+{
+    public class PROJEKTASContext : DbContext
+    {
+        public PROJEKTASContext(DbContextOptions<PROJEKTASContext> options):base(options)
+        {
+
+        }
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<Equipment>().HasData(
+                new Equipment
+                {
+                    Id = 1,
+                    Name = "Akumuliatorinis gręžtuvas",
+                    InventoryNumber = "IR-001",
+                    Description = "Gręžtuvas su dviem akumuliatoriais ir įkrovikliu.",
+                    CategoryId = 1
+                },
+                new Equipment
+                {
+                    Id = 2,
+                    Name = "Smūginis suktuvas",
+                    InventoryNumber = "IR-002",
+                    Description = "Akumuliatorinis suktuvas varžtams sukti.",
+                    CategoryId = 1
+                },
+                new Equipment
+                {
+                    Id = 3,
+                    Name = "Diskinis pjūklas",
+                    InventoryNumber = "IR-003",
+                    Description = "Elektrinis diskinis pjūklas medienai pjauti.",
+                    CategoryId = 2
+                },
+                new Equipment
+                {
+                    Id = 4,
+                    Name = "Siaurapjūklis",
+                    InventoryNumber = "IR-004",
+                    Description = "Elektrinis siaurapjūklis tiesiems ir lenktiems pjūviams.",
+                    CategoryId = 2
+                });
+        }
+
+        public DbSet<Equipment> EquipmentItems { get; set; }
+    }
+}

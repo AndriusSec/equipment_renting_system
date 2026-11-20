@@ -1,4 +1,4 @@
-@rootURL = http://localhost:5178
+﻿@rootURL = http://localhost:5178
 
 GET {{rootURL}}/weatherforecast/
 Accept: application/json
@@ -15,23 +15,22 @@ Accept: application/json
 POST {{rootURL}}/api/equipment
 Content-Type: application/json
 {
-  "id": 5,
-  "name": "Benzopjuklas",
+  "name": "Kampinis šlifuoklis",
   "inventoryNumber": "IR-005",
-  "description": "Galingas bei nenaudotas benzopjuklas",
+  "description": "Elektrinis kampinis šlifuoklis metalui pjauti ir šlifuoti.",
   "categoryId": 2
 }
 
 ###
-PUT {{rootURL}}/api/equipment/3
+PUT {{rootURL}}/api/equipment/5
 Content-Type: application/json
 {
-  "id": 3,
-  "name": "Benzopjuklas",
-  "inventoryNumber": "IR-003",
-  "description": "Isvestas remontuoti",
+  "id": 5,
+  "name": "Kampinis šlifuoklis",
+  "inventoryNumber": "IR-005",
+  "description": "Elektrinis arba akumuliatorinis rankinis įrankis, skirtas pjauti, šlifuoti, valyti ir apdirbti metalą, betoną, akmenį bei kitas kietas medžiagas",
   "categoryId": 2
 }
 
 ###
-DELETE {{rootURL}}/api/equipment/3
+DELETE {{rootURL}}/api/equipment/5

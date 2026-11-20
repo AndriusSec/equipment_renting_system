@@ -1,4 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using PROJEKTAS.Data;
 using PROJEKTAS.Models;
 
 namespace PROJEKTAS.Controllers
@@ -7,75 +9,84 @@ namespace PROJEKTAS.Controllers
     [ApiController]
     public class EquipmentController : ControllerBase
     {
-        private static List<Equipment> equipmentItems = new List<Equipment>
-{
-            new Equipment
-            {
-                Id = 1,
-                Name = "Akumuliatorinis gręžtuvas",
-                InventoryNumber = "IR-001",
-                Description = "Gręžtuvas su dviem akumuliatoriais ir įkrovikliu.",
-                CategoryId = 1
-            },
-            new Equipment
-            {
-                Id = 2,
-                Name = "Smūginis suktuvas",
-                InventoryNumber = "IR-002",
-                Description = "Akumuliatorinis suktuvas varžtams sukti.",
-                CategoryId = 1
-            },
-            new Equipment
-            {
-                Id = 3,
-                Name = "Diskinis pjūklas",
-                InventoryNumber = "IR-003",
-                Description = "Elektrinis diskinis pjūklas medienai pjauti.",
-                CategoryId = 2
-            },
-            new Equipment
-            {
-                Id = 4,
-                Name = "Siaurapjūklis",
-                InventoryNumber = "IR-004",
-                Description = "Elektrinis siaurapjūklis tiesiems ir lenktiems pjūviams.",
-                CategoryId = 2
-            }
-        };
+        /* private static List<Equipment> equipmentItems = new List<Equipment>
+         {
+             new Equipment
+             {
+                 Id = 1,
+                 Name = "Akumuliatorinis gręžtuvas",
+                 InventoryNumber = "IR-001",
+                 Description = "Gręžtuvas su dviem akumuliatoriais ir įkrovikliu.",
+                 CategoryId = 1
+             },
+             new Equipment
+             {
+                 Id = 2,
+                 Name = "Smūginis suktuvas",
+                 InventoryNumber = "IR-002",
+                 Description = "Akumuliatorinis suktuvas varžtams sukti.",
+                 CategoryId = 1
+             },
+             new Equipment
+             {
+                 Id = 3,
+                 Name = "Diskinis pjūklas",
+                 InventoryNumber = "IR-003",
+                 Description = "Elektrinis diskinis pjūklas medienai pjauti.",
+                 CategoryId = 2
+             },
+             new Equipment
+             {
+                 Id = 4,
+                 Name = "Siaurapjūklis",
+                 InventoryNumber = "IR-004",
+                 Description = "Elektrinis siaurapjūklis tiesiems ir lenktiems pjūviams.",
+                 CategoryId = 2
+             }
+         };*/
+
+        private readonly PROJEKTASContext _context;
+
+        public EquipmentController(PROJEKTASContext context)
+        {
+            _context = context;
+        }
 
         [HttpGet]
-        public ActionResult<List<Equipment>> GetEquipment()
+        public async Task<ActionResult<List<Equipment>>> GetEquipment()
         {
-            return Ok(equipmentItems);
+            return Ok(await _context.EquipmentItems.ToListAsync());
         }
 
         [HttpGet("{id}")]
-        public ActionResult<List<Equipment>> GetEquipmentById(int id)
+        public async Task<ActionResult<List<Equipment>>> GetEquipmentById(int id)
         {
-            var equipment = equipmentItems.FirstOrDefault(x => x.Id == id);
+            var equipment = await _context.EquipmentItems.FindAsync(id);
             if(equipment == null)
             {
                 return NotFound();
             }
             return Ok(equipment);
         }
-
+        
         [HttpPost]
-        public ActionResult<Equipment> AddEquipment(Equipment newEquipment)
+        public async Task<ActionResult<Equipment>> AddEquipment(Equipment newEquipment)
         {
             if (newEquipment == null)
             {
                 return BadRequest();
             }
 
-            equipmentItems.Add(newEquipment);
+            _context.EquipmentItems.Add(newEquipment);
+            await _context.SaveChangesAsync();
+
             return CreatedAtAction(nameof(GetEquipmentById), new { id = newEquipment.Id }, newEquipment);
         }
-
+        
         [HttpPut("{id}")]
-        public IActionResult UpdateEquipment(int id, Equipment updatedEquipment)
+        public async Task<IActionResult> UpdateEquipment(int id, Equipment updatedEquipment)
         {
-            var equipment = equipmentItems.FirstOrDefault(x => x.Id == id);
+            var equipment = await _context.EquipmentItems.FindAsync(id);
             if (equipment == null)
             {
                 return NotFound();
@@ -87,22 +98,24 @@ namespace PROJEKTAS.Controllers
             equipment.Description = updatedEquipment.Description;
             equipment.CategoryId = updatedEquipment.CategoryId;
 
+            await _context.SaveChangesAsync();
+
             return NoContent();
         }
-
+        
         [HttpDelete("{id}")]
-        public IActionResult DeleteEquipment(int id)
+        public async Task<IActionResult> DeleteEquipment(int id)
         {
-            var equipment = equipmentItems.FirstOrDefault(x => x.Id == id);
+            var equipment = await _context.EquipmentItems.FindAsync(id);
             if (equipment == null)
             {
                 return NotFound();
             }
 
-            equipmentItems.Remove(equipment);
+            _context.EquipmentItems.Remove(equipment);
+            await _context.SaveChangesAsync();
+
             return NoContent();
         }
-
-
     }
 }

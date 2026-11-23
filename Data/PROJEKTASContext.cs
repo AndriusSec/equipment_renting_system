@@ -1,9 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using PROJEKTAS.Models;
 
 namespace PROJEKTAS.Data
 {
-    public class PROJEKTASContext : DbContext
+    public class PROJEKTASContext : IdentityDbContext<User>
     {
         public PROJEKTASContext(DbContextOptions<PROJEKTASContext> options):base(options)
         {

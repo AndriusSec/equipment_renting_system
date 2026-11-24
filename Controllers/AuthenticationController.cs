@@ -35,6 +35,11 @@ namespace PROJEKTAS.Controllers
         [HttpPost("register-user")]
         public async Task<IActionResult> Register([FromBody]RegisterVM payload)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest("Please, provide all required fields");
+            }
+
             var userExists = await _userManager.FindByNameAsync(payload.UserName);
 
             if(userExists != null)
@@ -63,6 +68,11 @@ namespace PROJEKTAS.Controllers
         [HttpPost("login-user")]
         public async Task<IActionResult> Login([FromBody] LoginVM payload)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest("Please, provide all required fields");
+            }
+
             var user = await _userManager.FindByNameAsync(payload.UserName);
 
             if (user != null && await _userManager.CheckPasswordAsync(user, payload.Password))

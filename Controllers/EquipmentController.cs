@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PROJEKTAS.Data;
 using PROJEKTAS.Models;
@@ -7,6 +8,7 @@ namespace PROJEKTAS.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class EquipmentController : ControllerBase
     {
         /* private static List<Equipment> equipmentItems = new List<Equipment>

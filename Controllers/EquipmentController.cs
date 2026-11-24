@@ -3,12 +3,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PROJEKTAS.Data;
 using PROJEKTAS.Models;
+using PROJEKTAS.ViewModels.Authentication;
 
 namespace PROJEKTAS.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Manager)] // Reikes Managerio, Admin ir User kontroleriu.
     public class EquipmentController : ControllerBase
     {
         /* private static List<Equipment> equipmentItems = new List<Equipment>
@@ -54,6 +55,7 @@ namespace PROJEKTAS.Controllers
             _context = context;
         }
 
+        [Authorize(Roles = UserRoles.User)]
         [HttpGet]
         public async Task<ActionResult<List<Equipment>>> GetEquipment()
         {

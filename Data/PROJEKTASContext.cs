@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using PROJEKTAS.Models;
 
@@ -52,5 +53,27 @@ namespace PROJEKTAS.Data
         public DbSet<Equipment> EquipmentItems { get; set; }
 
         public DbSet<RefreshToken> RefreshTokens { get; set; }
+
+        public static async Task SeedRoles(IApplicationBuilder applicationBuilder)
+        {
+            using (var serviceScope = applicationBuilder.ApplicationServices.CreateScope())
+            {
+                var roleManager = serviceScope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+                if(!await roleManager.RoleExistsAsync(PROJEKTAS.ViewModels.Authentication.UserRoles.Admin))
+                {
+                    await roleManager.CreateAsync(new IdentityRole(PROJEKTAS.ViewModels.Authentication.UserRoles.Admin));
+                }
+
+                if (!await roleManager.RoleExistsAsync(PROJEKTAS.ViewModels.Authentication.UserRoles.User))
+                {
+                    await roleManager.CreateAsync(new IdentityRole(PROJEKTAS.ViewModels.Authentication.UserRoles.User));
+                }
+
+                if (!await roleManager.RoleExistsAsync(PROJEKTAS.ViewModels.Authentication.UserRoles.Manager))
+                {
+                    await roleManager.CreateAsync(new IdentityRole(PROJEKTAS.ViewModels.Authentication.UserRoles.Manager));
+                }
+            }
+        }
     }
 }

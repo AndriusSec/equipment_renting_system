@@ -17,7 +17,23 @@ builder.Services.AddOpenApi();
 builder.Services.AddDbContext<PROJEKTASContext>(options =>
 options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Identity
+//Token validation parameters
+var tokenValidationParameters = new TokenValidationParameters()
+{
+    ValidateIssuerSigningKey = true,
+    IssuerSigningKey = new SymmetricSecurityKey(Encoding.ASCII.GetBytes(builder.Configuration["JWT:Secret"])),
+    ValidateIssuer = true,
+    ValidIssuer = builder.Configuration["JWT:ValidIssuer"],
+    ValidateAudience = true,
+    ValidAudience = builder.Configuration["JWT:ValidAudience"],
+
+    ValidateLifetime = true,
+    ClockSkew = TimeSpan.Zero
+};
+
+builder.Services.AddSingleton(tokenValidationParameters);
+
+//Identity
 builder.Services.AddIdentity<User, IdentityRole>()
     .AddEntityFrameworkStores<PROJEKTASContext>()
     .AddDefaultTokenProviders();
@@ -34,15 +50,7 @@ builder.Services.AddAuthentication(options =>
 {
 options.SaveToken = true;
 options.RequireHttpsMetadata = false;
-    options.TokenValidationParameters = new TokenValidationParameters()
-    {
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.ASCII.GetBytes(builder.Configuration["JWT:Secret"])),
-        ValidateIssuer = true,
-        ValidIssuer = builder.Configuration["JWT:ValidIssuer"],
-        ValidateAudience = true,
-        ValidAudience = builder.Configuration["JWT:ValidAudience"]
-    };
+    options.TokenValidationParameters = tokenValidationParameters;
 });
 
 var app = builder.Build();
@@ -60,5 +68,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+PROJEKTASContext.SeedRoles(app).Wait();
 
 app.Run();

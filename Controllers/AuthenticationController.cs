@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using PROJEKTAS.Data;
 using PROJEKTAS.Models;
@@ -20,20 +21,24 @@ namespace PROJEKTAS.Controllers
         private readonly PROJEKTASContext _context;
         private readonly IConfiguration _configuration;
 
+        //Refresh tokens
+        private readonly TokenValidationParameters _tokenValidationParameters;
 
-        public AuthenticationController(UserManager<User> userManager, 
+        public AuthenticationController(UserManager<User> userManager,
             RoleManager<IdentityRole> roleManager,
             PROJEKTASContext context,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            TokenValidationParameters tokenValidationParameters)
         {
             _userManager = userManager;
             _roleManager = roleManager;
             _context = context;
             _configuration = configuration;
+            _tokenValidationParameters = tokenValidationParameters;
         }
 
         [HttpPost("register-user")]
-        public async Task<IActionResult> Register([FromBody]RegisterVM payload)
+        public async Task<IActionResult> Register([FromBody] RegisterVM payload)
         {
             if (!ModelState.IsValid)
             {
@@ -42,7 +47,7 @@ namespace PROJEKTAS.Controllers
 
             var userExists = await _userManager.FindByNameAsync(payload.UserName);
 
-            if(userExists != null)
+            if (userExists != null)
             {
                 return BadRequest($"User {payload.UserName} already exists");
             }
@@ -77,7 +82,7 @@ namespace PROJEKTAS.Controllers
 
             if (user != null && await _userManager.CheckPasswordAsync(user, payload.Password))
             {
-                var tokenValue = await GenerateJwtToken(user);
+                var tokenValue = await GenerateJwtTokenAsync(user, "");
 
                 return Ok(tokenValue);
             }
@@ -85,7 +90,7 @@ namespace PROJEKTAS.Controllers
             return Unauthorized();
         }
 
-        private async Task<AuthResultVM> GenerateJwtToken(User user)
+        private async Task<AuthResultVM> GenerateJwtTokenAsync(User user, string existingRefreshToken)
         {
             var authClaims = new List<Claim>()
             {
@@ -107,28 +112,109 @@ namespace PROJEKTAS.Controllers
                 );
 
             var jwtToken = new JwtSecurityTokenHandler().WriteToken(token);
+            var refreshToken = new RefreshToken();
 
-            var refreshToken = new RefreshToken()
+            if (string.IsNullOrEmpty(existingRefreshToken))
             {
-                JwtId = token.Id,
-                IsRevoked = false,
-                UserId = user.Id,
-                DateAdded = DateTime.UtcNow,
-                DateExpire = DateTime.UtcNow.AddMonths(6),
-                Token = Guid.NewGuid().ToString() + "-" + Guid.NewGuid().ToString()
-            };
+                refreshToken = new RefreshToken()
+                {
+                    JwtId = token.Id,
+                    IsRevoked = false,
+                    UserId = user.Id,
+                    DateAdded = DateTime.UtcNow,
+                    DateExpire = DateTime.UtcNow.AddMonths(6),
+                    Token = Guid.NewGuid().ToString() + "-" + Guid.NewGuid().ToString()
+                };
 
-            await _context.AddAsync(refreshToken);
-            await _context.SaveChangesAsync();
+                await _context.AddAsync(refreshToken);
+                await _context.SaveChangesAsync();
+            }
 
             var response = new AuthResultVM()
             {
                 AccessToken = jwtToken,
-                RefreshToken = refreshToken.Token,
+                RefreshToken = (string.IsNullOrEmpty(existingRefreshToken)) ? refreshToken.Token : existingRefreshToken,
                 ExpiresAt = token.ValidTo
             };
 
             return response;
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> RefreshToken([FromBody] TokenRequestVM payload)
+        {
+            try
+            {
+                var result = await VerifyAndGenerateTokenAsync(payload);
+
+                if (result == null) return BadRequest("Invalid tokens");
+
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+        private async Task<AuthResultVM> VerifyAndGenerateTokenAsync(TokenRequestVM payload)
+        {
+            var jwtTokenHandler = new JwtSecurityTokenHandler();
+
+            // Check 1 - Check JWT token format
+            var tokenInVerification = jwtTokenHandler.ValidateToken(payload.Token, _tokenValidationParameters, out var
+                validatedToken);
+
+            //Check 2 - Encryption algorithm
+            if(validatedToken is JwtSecurityToken jwtSecurityToken)
+            {
+                var result = jwtSecurityToken.Header.Alg.Equals(SecurityAlgorithms.HmacSha256, StringComparison.InvariantCultureIgnoreCase);
+
+                if (result == false) return null;
+            }
+
+            //Check 3 - Validave expiry date
+            var utxExpiryDate = long.Parse(tokenInVerification.Claims.FirstOrDefault(x => x.Type ==
+            JwtRegisteredClaimNames.Exp).Value);
+
+            var expiryDate = UnixTimeStampToDateTimeInUTX(utxExpiryDate);
+
+            if (expiryDate > DateTime.UtcNow) throw new Exception("Token has not expired yet");
+
+            //Check 4 - Refresh token exists in the DB
+            var dbRefreshToken = await _context.RefreshTokens.FirstOrDefaultAsync(n => n.Token ==
+                payload.RefreshToken);
+
+            if (dbRefreshToken == null) throw new Exception("Refresh token does not exist in our DB");
+            else
+            {
+                //Check 5 - Validate Id
+                var jti = tokenInVerification.Claims.FirstOrDefault(x => x.Type ==
+                JwtRegisteredClaimNames.Jti).Value;
+
+                if (dbRefreshToken.JwtId != jti) throw new Exception("Token does not match");
+
+                //Check 6 - Refresh token expiration
+                if (dbRefreshToken.DateExpire <= DateTime.UtcNow) throw new Exception("Your refresh token has expired, you need to re-authenticate");
+
+                //Check 7 - Refresh token revoked
+                if (dbRefreshToken.IsRevoked) throw new Exception("Refresh token is revoked");
+
+                //Generate new token (with existing refresh token)
+                var dbUserData = await _userManager.FindByIdAsync(dbRefreshToken.UserId);
+
+                var newTokenResponse = GenerateJwtTokenAsync(dbUserData, payload.RefreshToken);
+
+
+                return await newTokenResponse;
+            }
+        }
+
+        private DateTime UnixTimeStampToDateTimeInUTX(long unixTimeStamp)
+        {
+            var dateTimeVal = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc);
+            dateTimeVal = dateTimeVal.AddSeconds(unixTimeStamp);
+            return dateTimeVal;
         }
     }
 }

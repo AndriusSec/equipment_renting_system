@@ -50,5 +50,7 @@ namespace PROJEKTAS.Data
         }
 
         public DbSet<Equipment> EquipmentItems { get; set; }
+
+        public DbSet<RefreshToken> RefreshTokens { get; set; }
     }
 }

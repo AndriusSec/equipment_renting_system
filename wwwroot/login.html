@@ -22,9 +22,14 @@
             <button type="submit">Prisijungti</button>
         </form>
 
+        <p><a href="/register.html">Sukurti paskyrą</a></p>
+
         <p id="message" role="status"></p>
         <section id="equipmentSection" hidden>
             <h2>Įrangos sąrašas</h2>
+            <label for="equipmentSearch">Ieškoti pagal pavadinimą arba inventorinį numerį</label>
+            <input id="equipmentSearch" type="search" placeholder="Pvz., IR-001">
+            <p id="noMatches" hidden>Tokios įrangos nerasta.</p>
             <ul id="equipmentList"></ul>
         </section>
     </main>
@@ -35,6 +40,26 @@
 
         const equipmentSection = document.getElementById("equipmentSection");
         const equipmentList = document.getElementById("equipmentList");
+        const equipmentSearch = document.getElementById("equipmentSearch");
+        const noMatches = document.getElementById("noMatches");
+
+        function filterEquipment() {
+            const query = equipmentSearch.value.trim().toLocaleLowerCase("lt");
+            let matches = 0;
+
+            for (const row of equipmentList.children) {
+                const found = row.dataset.searchText.includes(query);
+                row.hidden = !found;
+
+                if (found) {
+                    matches++;
+                }
+            }
+
+            noMatches.hidden = query === "" || matches > 0;
+        }
+
+        equipmentSearch.addEventListener("input", filterEquipment);
 
         async function showEquipment(accessToken) {
             const response = await fetch("/api/equipment", {
@@ -51,6 +76,8 @@
 
             for (const item of items) {
                 const row = document.createElement("li");
+                row.dataset.searchText =
+                    `${item.name} ${item.inventoryNumber}`.toLocaleLowerCase("lt");
                 row.textContent = `${item.name} (${item.inventoryNumber})`;
                 equipmentList.appendChild(row);
 
@@ -82,6 +109,7 @@
                 row.append(" ", qrButton);
             }
 
+            filterEquipment();
             equipmentSection.hidden = false;
             message.textContent = items.length > 0
                 ? "Prisijungta sėkmingai."

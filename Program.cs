@@ -6,6 +6,7 @@ using PROJEKTAS.Data;
 using PROJEKTAS.Models;
 using System.Text;
 using System.Threading.RateLimiting;
+using PROJEKTAS.ViewModels.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 

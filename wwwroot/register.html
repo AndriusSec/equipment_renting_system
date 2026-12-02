@@ -1,0 +1,82 @@
+﻿<!DOCTYPE html>
+<html lang="lt">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Registracija | Įrangos inventorius</title>
+</head>
+<body>
+    <main>
+        <h1>Sukurti paskyrą</h1>
+
+        <form id="registerForm" method="post">
+            <p>
+                <label for="userName">Naudotojo vardas</label><br>
+                <input id="userName" name="userName" autocomplete="username" required>
+            </p>
+            <p>
+                <label for="email">El. paštas</label><br>
+                <input id="email" name="email" type="email" autocomplete="email" required>
+            </p>
+            <p>
+                <label for="password">Slaptažodis</label><br>
+                <input id="password" name="password" type="password"
+                       autocomplete="new-password" required>
+            </p>
+            <button type="submit">Sukurti paskyrą</button>
+        </form>
+
+        <p id="message" role="status"></p>
+        <a href="/login.html">Pereiti prie prisijungimo</a>
+    </main>
+
+    <script>
+        const form = document.getElementById("registerForm");
+        const message = document.getElementById("message");
+        const button = form.querySelector("button");
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            button.disabled = true;
+            message.textContent = "Kuriama paskyra…";
+
+            try {
+                const payload = Object.fromEntries(new FormData(form));
+
+                const response = await fetch("/api/authentication/register-user", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.status === 201) {
+                    form.reset();
+                    form.hidden = true;
+                    message.textContent = "Paskyra sukurta. Dabar gali prisijungti.";
+                    return;
+                }
+
+                if (response.status === 400) {
+                    const contentType = response.headers.get("content-type") ?? "";
+
+                    if (contentType.includes("json")) {
+                        const errors = await response.json();
+                        message.textContent = Array.isArray(errors)
+                            ? errors.map(error => error.description).join(" ")
+                            : "Patikrink įvestus registracijos duomenis.";
+                    } else {
+                        message.textContent = await response.text();
+                    }
+                    return;
+                }
+
+                message.textContent = `Registracija nepavyko (HTTP ${response.status}).`;
+            } catch {
+                message.textContent = "Nepavyko gauti atsakymo iš serverio.";
+            } finally {
+                button.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>

@@ -9,7 +9,7 @@ namespace PROJEKTAS.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Manager)] // Reikes Managerio, Admin ir User kontroleriu.
+    [Authorize(Roles = UserRoles.User + "," + UserRoles.Manager + "," + UserRoles.Admin)]
     public class EquipmentController : ControllerBase
     {
         /* private static List<Equipment> equipmentItems = new List<Equipment>
@@ -55,7 +55,6 @@ namespace PROJEKTAS.Controllers
             _context = context;
         }
 
-        [Authorize(Roles = UserRoles.User)]
         [HttpGet]
         public async Task<ActionResult<List<Equipment>>> GetEquipment()
         {
@@ -72,7 +71,8 @@ namespace PROJEKTAS.Controllers
             }
             return Ok(equipment);
         }
-        
+
+        [Authorize(Roles = UserRoles.Manager + "," + UserRoles.Admin)]
         [HttpPost]
         public async Task<ActionResult<Equipment>> AddEquipment(Equipment newEquipment)
         {
@@ -86,7 +86,8 @@ namespace PROJEKTAS.Controllers
 
             return CreatedAtAction(nameof(GetEquipmentById), new { id = newEquipment.Id }, newEquipment);
         }
-        
+
+        [Authorize(Roles = UserRoles.Manager + "," + UserRoles.Admin)]
         [HttpPut("{id}")]
         public async Task<IActionResult> UpdateEquipment(int id, Equipment updatedEquipment)
         {
@@ -106,7 +107,8 @@ namespace PROJEKTAS.Controllers
 
             return NoContent();
         }
-        
+
+        [Authorize(Roles = UserRoles.Admin)]
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteEquipment(int id)
         {

@@ -60,27 +60,29 @@ namespace PROJEKTAS.Controllers
                 SecurityStamp = Guid.NewGuid().ToString()
             };
 
-            var result = await _userManager.CreateAsync(newUser, payload.Password);
+            await using var transaction = await _context.Database.BeginTransactionAsync();
 
-            if (!result.Succeeded)
+            var createResult = await _userManager.CreateAsync(newUser, payload.Password);
+
+            if (!createResult.Succeeded)
             {
-                //return BadRequest("User could not be created");
-                return BadRequest(result.Errors);
+                return BadRequest(createResult.Errors);
             }
 
-            switch (payload.Role)
+            var roleResult = await _userManager.AddToRoleAsync(newUser, UserRoles.User);
+
+            if (!roleResult.Succeeded)
             {
-                case "Admin":
-                    await _userManager.AddToRoleAsync(newUser, UserRoles.Admin); break;
-
-                case "Manager":
-                    await _userManager.AddToRoleAsync(newUser, UserRoles.Manager); break;
-
-                default:
-                    await _userManager.AddToRoleAsync(newUser, UserRoles.User); break;
+                return Problem(
+                    statusCode: StatusCodes.Status500InternalServerError,
+                    title: "Nepavyko priskirti naudotojo rolės.");
             }
 
-            return Created(nameof(Register), $"User {payload.UserName} created");
+            await transaction.CommitAsync();
+
+            return StatusCode(
+                StatusCodes.Status201Created,
+                $"User {newUser.UserName} created");
         }
 
         [HttpPost("login-user")]

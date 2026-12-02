@@ -53,6 +53,33 @@
                 const row = document.createElement("li");
                 row.textContent = `${item.name} (${item.inventoryNumber})`;
                 equipmentList.appendChild(row);
+
+                const qrButton = document.createElement("button");
+                qrButton.type = "button";
+                qrButton.textContent = "Rodyti QR";
+
+                qrButton.addEventListener("click", () => {
+                    qrButton.disabled = true;
+                    qrButton.textContent = "Kraunama…";
+
+                    const url = new URL("https://api.qrserver.com/v1/create-qr-code/");
+                    url.searchParams.set("data", item.inventoryNumber);
+                    url.searchParams.set("size", "160x160");
+                    url.searchParams.set("qzone", "4");
+
+                    const image = new Image(160, 160);
+                    image.alt = `Įrangos ${item.inventoryNumber} QR kodas`;
+
+                    image.onload = () => qrButton.replaceWith(image);
+                    image.onerror = () => {
+                        qrButton.disabled = false;
+                        qrButton.textContent = "Nepavyko įkelti QR. Bandyti dar kartą";
+                    };
+
+                    image.src = url.toString();
+                });
+
+                row.append(" ", qrButton);
             }
 
             equipmentSection.hidden = false;

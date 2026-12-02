@@ -1,0 +1,104 @@
+﻿<!DOCTYPE html>
+<html lang="lt">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Prisijungimas | Įrangos inventorius</title>
+</head>
+<body>
+    <main>
+        <h1>Prisijungimas prie įrangos inventoriaus</h1>
+
+        <form id="loginForm" method="post">
+            <p>
+                <label for="userName">Naudotojo vardas</label><br>
+                <input id="userName" autocomplete="username" required>
+            </p>
+            <p>
+                <label for="password">Slaptažodis</label><br>
+                <input id="password" type="password"
+                       autocomplete="current-password" required>
+            </p>
+            <button type="submit">Prisijungti</button>
+        </form>
+
+        <p id="message" role="status"></p>
+        <section id="equipmentSection" hidden>
+            <h2>Įrangos sąrašas</h2>
+            <ul id="equipmentList"></ul>
+        </section>
+    </main>
+
+    <script>
+        const form = document.getElementById("loginForm");
+        const message = document.getElementById("message");
+
+        const equipmentSection = document.getElementById("equipmentSection");
+        const equipmentList = document.getElementById("equipmentList");
+
+        async function showEquipment(accessToken) {
+            const response = await fetch("/api/equipment", {
+                headers: { Authorization: `Bearer ${accessToken}` }
+            });
+
+            if (!response.ok) {
+                message.textContent =
+                    `Prisijungta, bet įrangos sąrašo gauti nepavyko (HTTP ${response.status}).`;
+                return;
+            }
+
+            const items = await response.json();
+
+            for (const item of items) {
+                const row = document.createElement("li");
+                row.textContent = `${item.name} (${item.inventoryNumber})`;
+                equipmentList.appendChild(row);
+            }
+
+            equipmentSection.hidden = false;
+            message.textContent = items.length > 0
+                ? "Prisijungta sėkmingai."
+                : "Prisijungta. Įrangos sąrašas tuščias.";
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            equipmentSection.hidden = true;
+            equipmentList.replaceChildren();
+
+            const userName = document.getElementById("userName").value;
+            const password = document.getElementById("password").value;
+
+            try {
+                const response = await fetch("/api/authentication/login-user", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ userName, password })
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    if (!result.accessToken) {
+                        message.textContent = "Serverio atsakyme trūksta prieigos žetono.";
+                        return;
+                    }
+
+                    await showEquipment(result.accessToken);
+
+                    message.textContent = result.accessToken
+                        ? "Prisijungta sėkmingai."
+                        : "Serverio atsakyme trūksta prieigos žetono.";
+                } else if (response.status === 401) {
+                    message.textContent = "Neteisingas naudotojo vardas arba slaptažodis.";
+                } else if (response.status === 429) {
+                    message.textContent = "Per daug bandymų. Netrukus bandyk dar kartą.";
+                } else {
+                    message.textContent = `Prisijungimas nepavyko (HTTP ${response.status}).`;
+                }
+            } catch {
+                message.textContent = "Nepavyko gauti atsakymo iš serverio.";
+            }
+        });
+    </script>
+</body>
+</html>

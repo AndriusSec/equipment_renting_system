@@ -10,6 +10,7 @@ using PROJEKTAS.ViewModels.Authentication;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace PROJEKTAS.Controllers
 {
@@ -75,7 +76,7 @@ namespace PROJEKTAS.Controllers
             {
                 return Problem(
                     statusCode: StatusCodes.Status500InternalServerError,
-                    title: "Nepavyko priskirti naudotojo rolės.");
+                    title: "Nepavyko priskirti naudotojo rolės");
             }
 
             await transaction.CommitAsync();
@@ -85,6 +86,7 @@ namespace PROJEKTAS.Controllers
                 $"User {newUser.UserName} created");
         }
 
+        [EnableRateLimiting("login")]
         [HttpPost("login-user")]
         public async Task<IActionResult> Login([FromBody] LoginVM payload)
         {
@@ -165,96 +167,77 @@ namespace PROJEKTAS.Controllers
         [HttpPost("refresh-token")]
         public async Task<IActionResult> RefreshToken([FromBody] TokenRequestVM payload)
         {
+            var handler = new JwtSecurityTokenHandler { MapInboundClaims = false };
+
+            if (string.IsNullOrWhiteSpace(payload.RefreshToken) ||
+                !handler.CanReadToken(payload.AccessToken))
+            {
+                return BadRequest("Reikalinga žetonų pora.");
+            }
+
+            // Tik šiam veiksmui priimame JWT, kurio galiojimas jau pasibaigė.
+            var parameters = _tokenValidationParameters.Clone();
+            parameters.ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 };
+            parameters.LifetimeValidator = (notBefore, expires, _, _) =>
+                expires.HasValue &&
+                expires.Value <= DateTime.UtcNow &&
+                (!notBefore.HasValue || notBefore.Value <= expires.Value);
+
+            ClaimsPrincipal principal;
             try
             {
-                var result = await VerifyAndGenerateTokenAsync(payload);
-
-                if (result == null) return BadRequest("Invalid tokens");
-
-                return Ok(result);
+                principal = handler.ValidateToken(payload.AccessToken, parameters, out _);
             }
-            catch (Exception ex)
+            catch (SecurityTokenException)
             {
-                return BadRequest(ex.Message);
+                return Unauthorized();
             }
-        }
-
-        private async Task<AuthResultVM> VerifyAndGenerateTokenAsync(TokenRequestVM payload)
-        {
-            var jwtTokenHandler = new JwtSecurityTokenHandler();
-
-            try
+            catch (ArgumentException)
             {
-                // Check 1 - Check JWT token format
-                var tokenInVerification = jwtTokenHandler.ValidateToken(payload.AccessToken, _tokenValidationParameters, out var
-                    validatedToken);
-
-                //Check 2 - Encryption algorithm
-                if (validatedToken is JwtSecurityToken jwtSecurityToken)
-                {
-                    var result = jwtSecurityToken.Header.Alg.Equals(SecurityAlgorithms.HmacSha256, StringComparison.InvariantCultureIgnoreCase);
-
-                    if (result == false) return null;
-                }
-
-                //Check 3 - Validave expiry date
-                var utxExpiryDate = long.Parse(tokenInVerification.Claims.FirstOrDefault(x => x.Type ==
-                JwtRegisteredClaimNames.Exp).Value);
-
-                var expiryDate = UnixTimeStampToDateTimeInUTX(utxExpiryDate);
-
-                if (expiryDate > DateTime.UtcNow) throw new Exception("Token has not expired yet");
-
-                //Check 4 - Refresh token exists in the DB
-                var dbRefreshToken = await _context.RefreshTokens.FirstOrDefaultAsync(n => n.Token ==
-                    payload.RefreshToken);
-
-                if (dbRefreshToken == null) throw new Exception("Refresh token does not exist in our DB");
-                else
-                {
-                    //Check 5 - Validate Id
-                    var jti = tokenInVerification.Claims.FirstOrDefault(x => x.Type ==
-                    JwtRegisteredClaimNames.Jti).Value;
-
-                    if (dbRefreshToken.JwtId != jti) throw new Exception("Token does not match");
-
-                    //Check 6 - Refresh token expiration
-                    if (dbRefreshToken.DateExpire <= DateTime.UtcNow) throw new Exception("Your refresh token has expired, you need to re-authenticate");
-
-                    //Check 7 - Refresh token revoked
-                    if (dbRefreshToken.IsRevoked) throw new Exception("Refresh token is revoked");
-
-                    //Generate new token (with existing refresh token)
-                    var dbUserData = await _userManager.FindByIdAsync(dbRefreshToken.UserId);
-
-                    var newTokenResponse = GenerateJwtTokenAsync(dbUserData, payload.RefreshToken);
-
-                    return await newTokenResponse;
-                }
+                return BadRequest("Netinkamas JWT formatas.");
             }
-            catch (SecurityTokenExpiredException)
+
+            var userId = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var oldJwtId = principal.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
+
+            if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(oldJwtId))
             {
-                var dbRefreshToken = await _context.RefreshTokens.FirstOrDefaultAsync(n => n.Token ==
-                    payload.RefreshToken);
-
-                //Generate new token (with existing refresh token)
-                var dbUserData = await _userManager.FindByIdAsync(dbRefreshToken.UserId);
-
-                var newTokenResponse = GenerateJwtTokenAsync(dbUserData, payload.RefreshToken);
-
-                return await newTokenResponse;
+                return Unauthorized();
             }
-            catch (Exception ex)
+
+            var activeToken = _context.RefreshTokens.Where(token =>
+                token.UserId == userId &&
+                token.JwtId == oldJwtId &&
+                token.Token == payload.RefreshToken &&
+                !token.IsRevoked &&
+                token.DateExpire > DateTime.UtcNow);
+
+            if (!await activeToken.AnyAsync())
             {
-                throw new Exception(ex.Message);
+                return Unauthorized();
             }
-        }
 
-        private DateTime UnixTimeStampToDateTimeInUTX(long unixTimeStamp)
-        {
-            var dateTimeVal = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc);
-            dateTimeVal = dateTimeVal.AddSeconds(unixTimeStamp);
-            return dateTimeVal;
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null)
+            {
+                return Unauthorized();
+            }
+
+            var randomBytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+            var newRefreshToken = Convert.ToHexString(randomBytes);
+            var result = await GenerateJwtTokenAsync(user, newRefreshToken);
+            var newJwtId = handler.ReadJwtToken(result.AccessToken).Id;
+
+            var updatedRows = await activeToken.ExecuteUpdateAsync(update => update
+                .SetProperty(token => token.JwtId, newJwtId)
+                .SetProperty(token => token.Token, newRefreshToken));
+
+            if (updatedRows != 1)
+            {
+                return Unauthorized();
+            }
+
+            return Ok(result);
         }
     }
 }

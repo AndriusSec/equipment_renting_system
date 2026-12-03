@@ -172,13 +172,16 @@ namespace PROJEKTAS.Migrations
 
                     b.Property<string>("InventoryNumber")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("InventoryNumber")
+                        .IsUnique();
 
                     b.ToTable("EquipmentItems");
 

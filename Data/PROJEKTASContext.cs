@@ -15,6 +15,9 @@ namespace PROJEKTAS.Data
         {
             base.OnModelCreating(modelBuilder);
 
+            modelBuilder.Entity<Equipment>()
+            .HasIndex(e => e.InventoryNumber).IsUnique();
+
             modelBuilder.Entity<Equipment>().HasData(
                 new Equipment
                 {

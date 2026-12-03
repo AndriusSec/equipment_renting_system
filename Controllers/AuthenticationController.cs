@@ -16,6 +16,7 @@ namespace PROJEKTAS.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public class AuthenticationController : ControllerBase
     {
         private readonly UserManager<User> _userManager;

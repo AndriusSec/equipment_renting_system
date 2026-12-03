@@ -7,7 +7,7 @@
 </head>
 <body>
     <main>
-        <h1>Prisijungimas prie įrangos inventoriaus</h1>
+        <h1 id="pageTitle">Prisijungimas prie įrangos inventoriaus</h1>
 
         <form id="loginForm" method="post">
             <p>
@@ -23,12 +23,12 @@
         </form>
 
         <button id="logoutButton" type="button" hidden>Atsijungti</button>
-        <p><a href="/register.html">Sukurti paskyrą</a></p>
+        <p id="registerLink"><a href="/register.html">Sukurti paskyrą</a></p>
 
         <p id="message" role="status"></p>
         <section id="equipmentSection" hidden>
             <h2>Įrangos sąrašas</h2>
-            <label for="equipmentSearch">Ieškoti pagal pavadinimą arba inventorinį numerį</label>
+
             <form id="addEquipmentForm" hidden>
                 <fieldset>
                     <legend>Pridėti įrangą</legend>
@@ -41,6 +41,9 @@
                     <button type="submit">Pridėti įrangą</button>
                 </fieldset>
             </form>
+
+            <label for="equipmentSearch">Ieškoti pagal pavadinimą arba inventorinį numerį</label>
+
             <input id="equipmentSearch" type="search" placeholder="Pvz., IR-001">
             <p id="noMatches" hidden>Tokios įrangos nerasta.</p>
             <ul id="equipmentList"></ul>
@@ -246,6 +249,12 @@
                         })
                     });
 
+                    if (response.status === 409) {
+                        const error = await response.json();
+                        message.textContent = error.message;
+                        return;
+                    }
+
                     if (!response.ok) {
                         message.textContent = response.status === 401
                             ? "Prisijunk iš naujo ir pakartok veiksmą."
@@ -298,6 +307,8 @@
                     await showEquipment(result.accessToken, result.roles);
                     currentRefreshToken = result.refreshToken;
                     form.hidden = true;
+                    document.getElementById("pageTitle").textContent = "Įrangos inventorius";
+                    document.getElementById("registerLink").hidden = true;
                     logoutButton.hidden = false;
                 } else if (response.status === 401) {
                     message.textContent = "Neteisingas naudotojo vardas arba slaptažodis.";
@@ -334,6 +345,8 @@
 
                 form.reset();
                 form.hidden = false;
+                document.getElementById("pageTitle").textContent = "Prisijungimas prie įrangos inventoriaus";
+                document.getElementById("registerLink").hidden = false;
                 logoutButton.hidden = true;
                 message.textContent = "Atsijungei.";
             } catch {

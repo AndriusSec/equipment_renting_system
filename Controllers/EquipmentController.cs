@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using PROJEKTAS.Data;
 using PROJEKTAS.Models;
 using PROJEKTAS.ViewModels.Authentication;
+using Microsoft.Data.SqlClient;
 
 namespace PROJEKTAS.Controllers
 {
@@ -82,7 +83,10 @@ namespace PROJEKTAS.Controllers
             }
 
             _context.EquipmentItems.Add(newEquipment);
-            await _context.SaveChangesAsync();
+            if (!await TrySaveEquipmentAsync())
+            {
+                return Conflict(new { message = "Šis inventorinis numeris jau naudojamas" });
+            }
 
             return CreatedAtAction(nameof(GetEquipmentById), new { id = newEquipment.Id }, newEquipment);
         }
@@ -102,7 +106,10 @@ namespace PROJEKTAS.Controllers
             equipment.Description = updatedEquipment.Description;
             equipment.CategoryId = updatedEquipment.CategoryId;
 
-            await _context.SaveChangesAsync();
+            if (!await TrySaveEquipmentAsync())
+            {
+                return Conflict(new { message = "Šis inventorinis numeris jau naudojamas" });
+            }
 
             return NoContent();
         }
@@ -121,6 +128,22 @@ namespace PROJEKTAS.Controllers
             await _context.SaveChangesAsync();
 
             return NoContent();
+        }
+
+        private async Task<bool> TrySaveEquipmentAsync()
+        {
+            try
+            {
+                await _context.SaveChangesAsync();
+                return true;
+            }
+            catch (DbUpdateException ex) when (
+                ex.InnerException is SqlException sql &&
+                sql.Number == 2601 &&
+                sql.Message.Contains("'IX_EquipmentItems_InventoryNumber'"))
+            {
+                return false;
+            }
         }
     }
 }

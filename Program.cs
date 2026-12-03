@@ -18,6 +18,23 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        if (!context.Request.Path.StartsWithSegments("/api"))
+        {
+            return RateLimitPartition.GetNoLimiter("ne-api");
+        }
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: "inventory-api",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+
     options.AddPolicy("login", context =>
     {
         var ipAddress = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -104,7 +121,7 @@ if (args.Length == 2 && (args[0] == "--grant-manager" || args[0] == "--grant-adm
     var roleName = args[0] == "--grant-admin" ? UserRoles.Admin : UserRoles.Manager;
     if (!app.Environment.IsDevelopment())
     {
-        Console.WriteLine("Ši komanda skirta vietinei kurimo aplinkai.");
+        Console.WriteLine("Ši komanda skirta vietinei kurimo aplinkai");
         return;
     }
 

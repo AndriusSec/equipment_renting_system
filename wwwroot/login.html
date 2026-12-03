@@ -22,6 +22,7 @@
             <button type="submit">Prisijungti</button>
         </form>
 
+        <button id="logoutButton" type="button" hidden>Atsijungti</button>
         <p><a href="/register.html">Sukurti paskyrą</a></p>
 
         <p id="message" role="status"></p>
@@ -49,6 +50,8 @@
     <script>
         const form = document.getElementById("loginForm");
         const message = document.getElementById("message");
+        const logoutButton = document.getElementById("logoutButton");
+        let currentRefreshToken = "";
 
         const equipmentSection = document.getElementById("equipmentSection");
         const equipmentList = document.getElementById("equipmentList");
@@ -293,6 +296,9 @@
                     }
 
                     await showEquipment(result.accessToken, result.roles);
+                    currentRefreshToken = result.refreshToken;
+                    form.hidden = true;
+                    logoutButton.hidden = false;
                 } else if (response.status === 401) {
                     message.textContent = "Neteisingas naudotojo vardas arba slaptažodis.";
                 } else if (response.status === 429) {
@@ -302,6 +308,38 @@
                 }
             } catch {
                 message.textContent = "Nepavyko gauti atsakymo iš serverio.";
+            }
+        });
+
+        logoutButton.addEventListener("click", async () => {
+            logoutButton.disabled = true;
+
+            try {
+                const response = await fetch("/api/authentication/logout", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ refreshToken: currentRefreshToken })
+                });
+
+                if (!response.ok) {
+                    message.textContent = `Atsijungti nepavyko (HTTP ${response.status}).`;
+                    return;
+                }
+
+                currentRefreshToken = "";
+                equipmentSection.hidden = true;
+                equipmentList.replaceChildren();
+                equipmentSearch.value = "";
+                document.getElementById("addEquipmentForm").onsubmit = null;
+
+                form.reset();
+                form.hidden = false;
+                logoutButton.hidden = true;
+                message.textContent = "Atsijungei.";
+            } catch {
+                message.textContent = "Nepavyko susisiekti su serveriu. Pabandyk atsijungti dar kartą.";
+            } finally {
+                logoutButton.disabled = false;
             }
         });
     </script>

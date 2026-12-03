@@ -240,5 +240,16 @@ namespace PROJEKTAS.Controllers
 
             return Ok(result);
         }
+
+        [HttpPost("logout")]
+        public async Task<IActionResult> Logout([FromBody] LogoutVM payload)
+        {
+            await _context.RefreshTokens
+                .Where(token => token.Token == payload.RefreshToken && !token.IsRevoked)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(token => token.IsRevoked, true));
+
+            return NoContent();
+        }
     }
 }

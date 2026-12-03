@@ -99,4 +99,45 @@ app.MapControllers();
 
 PROJEKTASContext.SeedRoles(app).Wait();
 
+if (args.Length == 2 && args[0] == "--grant-manager")
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("Ši komanda skirta vietinei k?rimo aplinkai.");
+        return;
+    }
+
+    using var scope = app.Services.CreateScope();
+    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+    var user = await userManager.FindByNameAsync(args[1]);
+
+    if (user is null)
+    {
+        Console.WriteLine("Paskyra tokiu vardu nerasta.");
+        return;
+    }
+
+    if (await userManager.IsInRoleAsync(user, UserRoles.Manager))
+    {
+        Console.WriteLine("Ši paskyra jau turi Manager rol?.");
+        return;
+    }
+
+    var result = await userManager.AddToRoleAsync(user, UserRoles.Manager);
+
+    if (result.Succeeded)
+    {
+        Console.WriteLine($"Paskyrai {user.UserName} suteikta Manager rol?.");
+    }
+    else
+    {
+        foreach (var error in result.Errors)
+        {
+            Console.WriteLine(error.Description);
+        }
+    }
+
+    return;
+}
+
 app.Run();

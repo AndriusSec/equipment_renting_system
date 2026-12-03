@@ -7,5 +7,7 @@
         public string RefreshToken { get; set; }
 
         public DateTime ExpiresAt { get; set; }
+
+        public IList<string> Roles { get; set; } = new List<string>();
     }
 }

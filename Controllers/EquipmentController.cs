@@ -97,7 +97,6 @@ namespace PROJEKTAS.Controllers
                 return NotFound();
             }
 
-            equipment.Id = updatedEquipment.Id;
             equipment.Name = updatedEquipment.Name;
             equipment.InventoryNumber = updatedEquipment.InventoryNumber;
             equipment.Description = updatedEquipment.Description;

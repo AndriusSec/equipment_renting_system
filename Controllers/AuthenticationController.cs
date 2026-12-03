@@ -158,7 +158,8 @@ namespace PROJEKTAS.Controllers
             {
                 AccessToken = jwtToken,
                 RefreshToken = (string.IsNullOrEmpty(existingRefreshToken)) ? refreshToken.Token : existingRefreshToken,
-                ExpiresAt = token.ValidTo
+                ExpiresAt = token.ValidTo,
+                Roles = userRoles
             };
 
             return response;

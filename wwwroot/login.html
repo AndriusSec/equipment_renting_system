@@ -61,7 +61,8 @@
 
         equipmentSearch.addEventListener("input", filterEquipment);
 
-        async function showEquipment(accessToken) {
+        async function showEquipment(accessToken, roles) {
+            const canEdit = roles.includes("Manager") || roles.includes("Admin");
             const response = await fetch("/api/equipment", {
                 headers: { Authorization: `Bearer ${accessToken}` }
             });
@@ -78,7 +79,62 @@
                 const row = document.createElement("li");
                 row.dataset.searchText =
                     `${item.name} ${item.inventoryNumber}`.toLocaleLowerCase("lt");
-                row.textContent = `${item.name} (${item.inventoryNumber})`;
+                const label = document.createElement("span");
+                label.textContent = `${item.name} (${item.inventoryNumber})`;
+                row.appendChild(label);
+
+                if (canEdit) {
+                    const editButton = document.createElement("button");
+                    editButton.type = "button";
+                    editButton.textContent = "Keisti pavadinimą";
+
+                    editButton.addEventListener("click", async () => {
+                        const newName = window.prompt("Naujas įrangos pavadinimas", item.name)?.trim();
+
+                        if (!newName || newName === item.name) return;
+
+                        editButton.disabled = true;
+
+                        try {
+                            const response = await fetch(`/api/equipment/${item.id}`, {
+                                method: "PUT",
+                                headers: {
+                                    "Authorization": `Bearer ${accessToken}`,
+                                    "Content-Type": "application/json"
+                                },
+                                body: JSON.stringify({
+                                    name: newName,
+                                    inventoryNumber: item.inventoryNumber,
+                                    description: item.description,
+                                    categoryId: item.categoryId
+                                })
+                            });
+
+                            if (response.status === 401) {
+                                message.textContent = "Prisijunk iš naujo – baigėsi sesija.";
+                                return;
+                            }
+
+                            if (!response.ok) {
+                                message.textContent = `Pakeitimo išsaugoti nepavyko (HTTP ${response.status}).`;
+                                return;
+                            }
+
+                            item.name = newName;
+                            label.textContent = `${item.name} (${item.inventoryNumber})`;
+                            row.dataset.searchText = label.textContent.toLocaleLowerCase("lt");
+                            filterEquipment();
+                            message.textContent = "Pavadinimas išsaugotas.";
+                        } catch {
+                            message.textContent = "Nepavyko susisiekti su serveriu.";
+                        } finally {
+                            editButton.disabled = false;
+                        }
+                    });
+
+                    row.append(" ", editButton);
+                }
+
                 equipmentList.appendChild(row);
 
                 const qrButton = document.createElement("button");
@@ -138,7 +194,7 @@
                         return;
                     }
 
-                    await showEquipment(result.accessToken);
+                    await showEquipment(result.accessToken, result.roles);
 
                     message.textContent = result.accessToken
                         ? "Prisijungta sėkmingai."

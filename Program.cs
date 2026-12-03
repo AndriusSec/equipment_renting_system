@@ -99,11 +99,12 @@ app.MapControllers();
 
 PROJEKTASContext.SeedRoles(app).Wait();
 
-if (args.Length == 2 && args[0] == "--grant-manager")
+if (args.Length == 2 && (args[0] == "--grant-manager" || args[0] == "--grant-admin"))
 {
+    var roleName = args[0] == "--grant-admin" ? UserRoles.Admin : UserRoles.Manager;
     if (!app.Environment.IsDevelopment())
     {
-        Console.WriteLine("Ši komanda skirta vietinei k?rimo aplinkai.");
+        Console.WriteLine("Ši komanda skirta vietinei kurimo aplinkai.");
         return;
     }
 
@@ -117,17 +118,17 @@ if (args.Length == 2 && args[0] == "--grant-manager")
         return;
     }
 
-    if (await userManager.IsInRoleAsync(user, UserRoles.Manager))
+    if (await userManager.IsInRoleAsync(user, roleName))
     {
-        Console.WriteLine("Ši paskyra jau turi Manager rol?.");
+        Console.WriteLine($"Ši paskyra jau turi {roleName} role");
         return;
     }
 
-    var result = await userManager.AddToRoleAsync(user, UserRoles.Manager);
+    var result = await userManager.AddToRoleAsync(user, roleName);
 
     if (result.Succeeded)
     {
-        Console.WriteLine($"Paskyrai {user.UserName} suteikta Manager rol?.");
+        Console.WriteLine($"Paskyrai {user.UserName} suteikta {roleName} role");
     }
     else
     {

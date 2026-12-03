@@ -28,6 +28,18 @@
         <section id="equipmentSection" hidden>
             <h2>Įrangos sąrašas</h2>
             <label for="equipmentSearch">Ieškoti pagal pavadinimą arba inventorinį numerį</label>
+            <form id="addEquipmentForm" hidden>
+                <fieldset>
+                    <legend>Pridėti įrangą</legend>
+
+                    <p><label>Pavadinimas <input name="name" required></label></p>
+                    <p><label>Inventorinis numeris <input name="inventoryNumber" required></label></p>
+                    <p><label>Aprašymas <input name="description" required></label></p>
+                    <p><label>Kategorijos ID <input name="categoryId" type="number" min="1" required></label></p>
+
+                    <button type="submit">Pridėti įrangą</button>
+                </fieldset>
+            </form>
             <input id="equipmentSearch" type="search" placeholder="Pvz., IR-001">
             <p id="noMatches" hidden>Tokios įrangos nerasta.</p>
             <ul id="equipmentList"></ul>
@@ -75,7 +87,7 @@
 
             const items = await response.json();
 
-            for (const item of items) {
+            function addRow(item) {
                 const row = document.createElement("li");
                 row.dataset.searchText =
                     `${item.name} ${item.inventoryNumber}`.toLocaleLowerCase("lt");
@@ -135,8 +147,6 @@
                     row.append(" ", editButton);
                 }
 
-                equipmentList.appendChild(row);
-
                 const qrButton = document.createElement("button");
                 qrButton.type = "button";
                 qrButton.textContent = "Rodyti QR";
@@ -163,7 +173,95 @@
                 });
 
                 row.append(" ", qrButton);
+                if (roles.includes("Admin")) {
+                    const deleteButton = document.createElement("button");
+                    deleteButton.type = "button";
+                    deleteButton.textContent = "Ištrinti";
+
+                    deleteButton.addEventListener("click", async () => {
+                        const confirmed = window.confirm(
+                            `Ištrinti „${item.name}“ (${item.inventoryNumber})?`
+                        );
+                        if (!confirmed) return;
+
+                        deleteButton.disabled = true;
+
+                        try {
+                            const response = await fetch(`/api/equipment/${item.id}`, {
+                                method: "DELETE",
+                                headers: { Authorization: `Bearer ${accessToken}` }
+                            });
+
+                            if (response.status === 204) {
+                                row.remove();
+                                filterEquipment();
+                                message.textContent = `Ištrinta: ${item.name} (${item.inventoryNumber}).`;
+                            } else if (response.status === 401) {
+                                message.textContent = "Prisijunk iš naujo ir pakartok veiksmą.";
+                            } else if (response.status === 403) {
+                                message.textContent = "Ši paskyra neturi teisės trinti įrangos.";
+                            } else {
+                                message.textContent = `Ištrinti nepavyko (HTTP ${response.status}).`;
+                            }
+                        } catch {
+                            message.textContent = "Nepavyko gauti atsakymo iš serverio.";
+                        } finally {
+                            deleteButton.disabled = false;
+                        }
+                    });
+
+                    row.append(" ", deleteButton);
+                }
+                equipmentList.appendChild(row);
             }
+
+            items.forEach(addRow);
+            const addForm = document.getElementById("addEquipmentForm");
+            addForm.reset();
+            addForm.hidden = !canEdit;
+
+            addForm.onsubmit = async (event) => {
+                event.preventDefault();
+                if (!canEdit) return;
+
+                const fields = new FormData(addForm);
+                const button = addForm.querySelector("button");
+                button.disabled = true;
+
+                try {
+                    const response = await fetch("/api/equipment", {
+                        method: "POST",
+                        headers: {
+                            "Authorization": `Bearer ${accessToken}`,
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            name: fields.get("name").trim(),
+                            inventoryNumber: fields.get("inventoryNumber").trim(),
+                            description: fields.get("description").trim(),
+                            categoryId: Number(fields.get("categoryId"))
+                        })
+                    });
+
+                    if (!response.ok) {
+                        message.textContent = response.status === 401
+                            ? "Prisijunk iš naujo ir pakartok veiksmą."
+                            : `Įrangos pridėti nepavyko (HTTP ${response.status}).`;
+                        return;
+                    }
+
+                    const createdItem = await response.json();
+                    addRow(createdItem);
+                    addForm.reset();
+                    equipmentSearch.value = "";
+                    filterEquipment();
+                    message.textContent = `Pridėta: ${createdItem.name} (${createdItem.inventoryNumber}).`;
+                } catch {
+                    message.textContent = "Nepavyko gauti atsakymo iš serverio.";
+                } finally {
+                    button.disabled = false;
+                }
+            };
 
             filterEquipment();
             equipmentSection.hidden = false;
@@ -195,10 +293,6 @@
                     }
 
                     await showEquipment(result.accessToken, result.roles);
-
-                    message.textContent = result.accessToken
-                        ? "Prisijungta sėkmingai."
-                        : "Serverio atsakyme trūksta prieigos žetono.";
                 } else if (response.status === 401) {
                     message.textContent = "Neteisingas naudotojo vardas arba slaptažodis.";
                 } else if (response.status === 429) {

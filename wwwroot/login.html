@@ -43,22 +43,23 @@
             </form>
 
             <label for="equipmentSearch">Ieškoti pagal pavadinimą arba inventorinį numerį</label>
-
             <input id="equipmentSearch" type="search" placeholder="Pvz., IR-001">
             <p id="noMatches" hidden>Tokios įrangos nerasta.</p>
             <ul id="equipmentList"></ul>
         </section>
     </main>
 
+    <script src="/api-session.js"></script>
     <script>
         const form = document.getElementById("loginForm");
         const message = document.getElementById("message");
-        const logoutButton = document.getElementById("logoutButton");
-        let currentRefreshToken = "";
 
         const equipmentSection = document.getElementById("equipmentSection");
         const equipmentList = document.getElementById("equipmentList");
         const equipmentSearch = document.getElementById("equipmentSearch");
+        const logoutButton = document.getElementById("logoutButton");
+        const loginButton = form.querySelector('button[type="submit"]');
+        let currentSession = null;
         const noMatches = document.getElementById("noMatches");
 
         function filterEquipment() {
@@ -79,11 +80,10 @@
 
         equipmentSearch.addEventListener("input", filterEquipment);
 
-        async function showEquipment(accessToken, roles) {
+        async function showEquipment(session, roles) {
             const canEdit = roles.includes("Manager") || roles.includes("Admin");
-            const response = await fetch("/api/equipment", {
-                headers: { Authorization: `Bearer ${accessToken}` }
-            });
+            const response = await session.send("/api/equipment");
+            if (session !== currentSession) return;
 
             if (!response.ok) {
                 message.textContent =
@@ -92,6 +92,7 @@
             }
 
             const items = await response.json();
+            if (session !== currentSession) return;
 
             function addRow(item) {
                 const row = document.createElement("li");
@@ -114,12 +115,9 @@
                         editButton.disabled = true;
 
                         try {
-                            const response = await fetch(`/api/equipment/${item.id}`, {
+                            const response = await session.send(`/api/equipment/${item.id}`, {
                                 method: "PUT",
-                                headers: {
-                                    "Authorization": `Bearer ${accessToken}`,
-                                    "Content-Type": "application/json"
-                                },
+                                headers: { "Content-Type": "application/json" },
                                 body: JSON.stringify({
                                     name: newName,
                                     inventoryNumber: item.inventoryNumber,
@@ -128,6 +126,7 @@
                                 })
                             });
 
+                            if (session !== currentSession) return;
                             if (response.status === 401) {
                                 message.textContent = "Prisijunk iš naujo – baigėsi sesija.";
                                 return;
@@ -179,6 +178,7 @@
                 });
 
                 row.append(" ", qrButton);
+
                 if (roles.includes("Admin")) {
                     const deleteButton = document.createElement("button");
                     deleteButton.type = "button";
@@ -191,12 +191,11 @@
                         if (!confirmed) return;
 
                         deleteButton.disabled = true;
-
                         try {
-                            const response = await fetch(`/api/equipment/${item.id}`, {
-                                method: "DELETE",
-                                headers: { Authorization: `Bearer ${accessToken}` }
+                            const response = await session.send(`/api/equipment/${item.id}`, {
+                                method: "DELETE"
                             });
+                            if (session !== currentSession) return;
 
                             if (response.status === 204) {
                                 row.remove();
@@ -210,7 +209,7 @@
                                 message.textContent = `Ištrinti nepavyko (HTTP ${response.status}).`;
                             }
                         } catch {
-                            message.textContent = "Nepavyko gauti atsakymo iš serverio.";
+                            if (session === currentSession) message.textContent = "Nepavyko gauti atsakymo iš serverio.";
                         } finally {
                             deleteButton.disabled = false;
                         }
@@ -235,12 +234,9 @@
                 button.disabled = true;
 
                 try {
-                    const response = await fetch("/api/equipment", {
+                    const response = await session.send("/api/equipment", {
                         method: "POST",
-                        headers: {
-                            "Authorization": `Bearer ${accessToken}`,
-                            "Content-Type": "application/json"
-                        },
+                        headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({
                             name: fields.get("name").trim(),
                             inventoryNumber: fields.get("inventoryNumber").trim(),
@@ -249,9 +245,10 @@
                         })
                     });
 
+                    if (session !== currentSession) return;
                     if (response.status === 409) {
                         const error = await response.json();
-                        message.textContent = error.message;
+                        if (session === currentSession) message.textContent = error.message;
                         return;
                     }
 
@@ -263,6 +260,7 @@
                     }
 
                     const createdItem = await response.json();
+                    if (session !== currentSession) return;
                     addRow(createdItem);
                     addForm.reset();
                     equipmentSearch.value = "";
@@ -282,8 +280,24 @@
                 : "Prisijungta. Įrangos sąrašas tuščias.";
         }
 
+        function showLogin(status) {
+            currentSession = null;
+            equipmentSection.hidden = true;
+            equipmentList.replaceChildren();
+            equipmentSearch.value = "";
+            document.getElementById("addEquipmentForm").onsubmit = null;
+            form.reset();
+            form.hidden = false;
+            document.getElementById("pageTitle").textContent = "Prisijungimas prie įrangos inventoriaus";
+            document.getElementById("registerLink").hidden = false;
+            logoutButton.hidden = true;
+            message.textContent = status;
+        }
+
         form.addEventListener("submit", async (event) => {
             event.preventDefault();
+            if (loginButton.disabled) return;
+            loginButton.disabled = true;
             equipmentSection.hidden = true;
             equipmentList.replaceChildren();
 
@@ -299,17 +313,20 @@
 
                 if (response.ok) {
                     const result = await response.json();
-                    if (!result.accessToken) {
-                        message.textContent = "Serverio atsakyme trūksta prieigos žetono.";
+                    if (!result.accessToken || !result.refreshToken) {
+                        message.textContent = "Serverio atsakyme trūksta žetonų.";
                         return;
                     }
 
-                    await showEquipment(result.accessToken, result.roles);
-                    currentRefreshToken = result.refreshToken;
+                    const session = createApiSession(result, () => {
+                        if (currentSession === session) showLogin("Sesija baigėsi. Prisijunk iš naujo.");
+                    });
+                    currentSession = session;
                     form.hidden = true;
                     document.getElementById("pageTitle").textContent = "Įrangos inventorius";
                     document.getElementById("registerLink").hidden = true;
                     logoutButton.hidden = false;
+                    await showEquipment(session, result.roles);
                 } else if (response.status === 401) {
                     message.textContent = "Neteisingas naudotojo vardas arba slaptažodis.";
                 } else if (response.status === 429) {
@@ -319,36 +336,21 @@
                 }
             } catch {
                 message.textContent = "Nepavyko gauti atsakymo iš serverio.";
+            } finally {
+                loginButton.disabled = false;
             }
         });
 
         logoutButton.addEventListener("click", async () => {
+            if (!currentSession || logoutButton.disabled) return;
             logoutButton.disabled = true;
-
             try {
-                const response = await fetch("/api/authentication/logout", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ refreshToken: currentRefreshToken })
-                });
-
-                if (!response.ok) {
+                const response = await currentSession.logout();
+                if (response.ok) {
+                    showLogin("Atsijungei.");
+                } else {
                     message.textContent = `Atsijungti nepavyko (HTTP ${response.status}).`;
-                    return;
                 }
-
-                currentRefreshToken = "";
-                equipmentSection.hidden = true;
-                equipmentList.replaceChildren();
-                equipmentSearch.value = "";
-                document.getElementById("addEquipmentForm").onsubmit = null;
-
-                form.reset();
-                form.hidden = false;
-                document.getElementById("pageTitle").textContent = "Prisijungimas prie įrangos inventoriaus";
-                document.getElementById("registerLink").hidden = false;
-                logoutButton.hidden = true;
-                message.textContent = "Atsijungei.";
             } catch {
                 message.textContent = "Nepavyko susisiekti su serveriu. Pabandyk atsijungti dar kartą.";
             } finally {

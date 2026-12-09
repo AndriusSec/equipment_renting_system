@@ -43,7 +43,7 @@ builder.Services.AddRateLimiter(options =>
             partitionKey: ipAddress,
             factory: _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 3,
+                PermitLimit = 120,
                 Window = TimeSpan.FromSeconds(30),
                 QueueLimit = 0
             });

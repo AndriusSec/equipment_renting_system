@@ -56,6 +56,12 @@ namespace PROJEKTAS.Data
                     Description = "Elektrinis siaurapjūklis tiesiems ir lenktiems pjūviams.",
                     CategoryId = 2
                 });
+
+            modelBuilder.Entity<Equipment>()
+            .HasOne<EquipmentCategory>()
+            .WithMany()
+            .HasForeignKey(equipment => equipment.CategoryId)
+            .OnDelete(DeleteBehavior.NoAction);
         }
 
         public DbSet<Equipment> EquipmentItems { get; set; }

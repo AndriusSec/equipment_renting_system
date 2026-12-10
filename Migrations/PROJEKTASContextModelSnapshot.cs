@@ -180,6 +180,8 @@ namespace PROJEKTAS.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CategoryId");
+
                     b.HasIndex("InventoryNumber")
                         .IsUnique();
 
@@ -399,6 +401,15 @@ namespace PROJEKTAS.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PROJEKTAS.Models.Equipment", b =>
+                {
+                    b.HasOne("PROJEKTAS.Models.EquipmentCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 

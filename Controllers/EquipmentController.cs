@@ -57,9 +57,25 @@ namespace PROJEKTAS.Controllers
         }
 
         [HttpGet]
-        public async Task<ActionResult<List<Equipment>>> GetEquipment()
+        public async Task<IActionResult> GetEquipment(CancellationToken cancellationToken)
         {
-            return Ok(await _context.EquipmentItems.ToListAsync());
+            var items = await (
+                from equipment in _context.EquipmentItems
+                join category in _context.EquipmentCategories
+                    on equipment.CategoryId equals category.Id
+                orderby equipment.Id
+                select new
+                {
+                    equipment.Id,
+                    equipment.Name,
+                    equipment.InventoryNumber,
+                    equipment.Description,
+                    equipment.CategoryId,
+                    CategoryName = category.Name
+                }
+            ).ToListAsync(cancellationToken);
+
+            return Ok(items);
         }
 
         [HttpGet("categories")]

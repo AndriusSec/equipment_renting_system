@@ -97,6 +97,11 @@ namespace PROJEKTAS.Controllers
                 return BadRequest();
             }
 
+            if (!await _context.EquipmentCategories.AnyAsync(c => c.Id == newEquipment.CategoryId))
+            {
+                return BadRequest(new { message = "Pasirinkta kategorija neegzistuoja." });
+            }
+
             _context.EquipmentItems.Add(newEquipment);
             if (!await TrySaveEquipmentAsync())
             {
@@ -114,6 +119,11 @@ namespace PROJEKTAS.Controllers
             if (equipment == null)
             {
                 return NotFound();
+            }
+
+            if (!await _context.EquipmentCategories.AnyAsync(c => c.Id == updatedEquipment.CategoryId))
+            {
+                return BadRequest(new { message = "Pasirinkta kategorija neegzistuoja" });
             }
 
             equipment.Name = updatedEquipment.Name;

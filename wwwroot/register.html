@@ -52,7 +52,7 @@
                 if (response.status === 201) {
                     form.reset();
                     form.hidden = true;
-                    message.textContent = "Paskyra sukurta. Dabar gali prisijungti.";
+                    message.textContent = "Paskyra sukurta. Dabar gali prisijungti";
                     return;
                 }
 
@@ -63,16 +63,16 @@
                         const errors = await response.json();
                         message.textContent = Array.isArray(errors)
                             ? errors.map(error => error.description).join(" ")
-                            : "Patikrink įvestus registracijos duomenis.";
+                            : "Patikrink įvestus registracijos duomenis";
                     } else {
                         message.textContent = await response.text();
                     }
                     return;
                 }
 
-                message.textContent = `Registracija nepavyko (HTTP ${response.status}).`;
+                message.textContent = `Registracija nepavyko (HTTP ${response.status})`;
             } catch {
-                message.textContent = "Nepavyko gauti atsakymo iš serverio.";
+                message.textContent = "Nepavyko gauti atsakymo iš serverio";
             } finally {
                 button.disabled = false;
             }

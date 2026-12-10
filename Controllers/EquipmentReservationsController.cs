@@ -1,0 +1,99 @@
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using PROJEKTAS.Data;
+using PROJEKTAS.Models;
+using PROJEKTAS.ViewModels.Authentication;
+
+namespace PROJEKTAS.Controllers;
+
+[ApiController]
+[Route("api/equipment/{equipmentId:int}/reservations")]
+[Authorize(Roles = UserRoles.User + "," + UserRoles.Manager + "," + UserRoles.Admin)]
+public class EquipmentReservationsController : ControllerBase
+{
+    private readonly PROJEKTASContext _context;
+    private readonly UserManager<User> _users;
+
+    public EquipmentReservationsController(PROJEKTASContext context, UserManager<User> users)
+    {
+        _context = context;
+        _users = users;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetUpcoming(int equipmentId, CancellationToken ct)
+    {
+        var user = await _users.GetUserAsync(User);
+        if (user is null) return Unauthorized();
+        if (!await _context.EquipmentItems.AnyAsync(e => e.Id == equipmentId, ct))
+            return NotFound(new { message = "Įranga nerasta." });
+
+        var now = DateTimeOffset.UtcNow;
+        var slots = await _context.EquipmentReservations
+            .Where(r => r.EquipmentId == equipmentId && r.EndsAtUtc > now)
+            .OrderBy(r => r.StartsAtUtc)
+            .Select(r => new { r.Id, r.StartsAtUtc, r.EndsAtUtc, isMine = r.UserId == user.Id })
+            .ToListAsync(ct);
+        return Ok(slots);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Reserve(int equipmentId, ReservationPeriod period, CancellationToken ct)
+    {
+        var user = await _users.GetUserAsync(User);
+        if (user is null) return Unauthorized();
+
+        var start = period.StartsAt.ToUniversalTime();
+        var end = period.EndsAt.ToUniversalTime();
+        if (end <= start)
+            return BadRequest(new { message = "Pabaiga turi būti vėlesnė už pradžią." });
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        // Tos pačios įrangos rezervacijos paeiliui atlieka patikrą ir įrašymą.
+        var equipment = await _context.EquipmentItems
+            .FromSqlInterpolated($"SELECT * FROM dbo.EquipmentItems WITH (UPDLOCK, HOLDLOCK) WHERE Id = {equipmentId}")
+            .AsNoTracking()
+            .SingleOrDefaultAsync(ct);
+        if (equipment is null) return NotFound(new { message = "Įranga nerasta." });
+
+        var overlap = await _context.EquipmentReservations.FirstOrDefaultAsync(r =>
+            r.EquipmentId == equipmentId && r.StartsAtUtc < end && start < r.EndsAtUtc, ct);
+        if (overlap is not null)
+        {
+            if (overlap.UserId == user.Id && overlap.StartsAtUtc == start && overlap.EndsAtUtc == end)
+                return Ok(new { overlap.Id, overlap.StartsAtUtc, overlap.EndsAtUtc });
+            return Conflict(new { message = "Šiuo laiku įranga jau rezervuota." });
+        }
+        if (start < DateTimeOffset.UtcNow)
+            return BadRequest(new { message = "Pasirink būsimą pradžios laiką." });
+
+        var reservation = new EquipmentReservation
+        {
+            EquipmentId = equipmentId,
+            UserId = user.Id,
+            StartsAtUtc = start,
+            EndsAtUtc = end
+        };
+        _context.EquipmentReservations.Add(reservation);
+        await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return StatusCode(201, new { reservation.Id, reservation.StartsAtUtc, reservation.EndsAtUtc });
+    }
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Cancel(int equipmentId, int id, CancellationToken ct)
+    {
+        var user = await _users.GetUserAsync(User);
+        if (user is null) return Unauthorized();
+
+        var removed = await _context.EquipmentReservations
+            .Where(r => r.Id == id && r.EquipmentId == equipmentId && r.UserId == user.Id)
+            .ExecuteDeleteAsync(ct);
+        if (removed == 0) return NotFound(new { message = "Tokia tavo rezervacija nerasta." });
+        return NoContent();
+    }
+}
+
+public record ReservationPeriod(DateTimeOffset StartsAt, DateTimeOffset EndsAt);

@@ -168,7 +168,9 @@
                     qrButton.textContent = "Kraunama…";
 
                     const url = new URL("https://api.qrserver.com/v1/create-qr-code/");
-                    url.searchParams.set("data", item.inventoryNumber);
+                    const equipmentUrl = new URL("/login.html", window.location.origin);
+                    equipmentUrl.searchParams.set("iranga", String(item.id));
+                    url.searchParams.set("data", equipmentUrl.href);
                     url.searchParams.set("size", "160x160");
                     url.searchParams.set("qzone", "4");
 
@@ -304,6 +306,20 @@
             message.textContent = items.length > 0
                 ? "Prisijungta sėkmingai"
                 : "Prisijungta. Įrangos sąrašas tuščias";
+
+            const qrId = new URLSearchParams(window.location.search).get("iranga");
+
+            if (qrId !== null) {
+                const index = items.findIndex(item => String(item.id) === qrId);
+
+                if (index >= 0) {
+                    equipmentSearch.value = items[index].inventoryNumber;
+                    filterEquipment();
+                    equipmentList.children[index].querySelector("details").open = true;
+                } else {
+                    message.textContent = "Šiame QR kode nurodyta įranga nerasta";
+                }
+            }
 
             if (!canEdit) return;
 

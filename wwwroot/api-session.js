@@ -5,7 +5,7 @@
     let loggingOut = false;
 
     if (!accessToken || !refreshToken) {
-        throw new Error("Prisijungimo atsakyme trūksta žetonų.");
+        throw new Error("Prisijungimo atsakyme trūksta žetonų");
     }
 
     async function refresh() {
@@ -18,7 +18,7 @@
         if (response.ok) {
             const pair = await response.json();
             if (!pair.accessToken || !pair.refreshToken) {
-                throw new Error("Atnaujinimo atsakyme trūksta žetonų.");
+                throw new Error("Atnaujinimo atsakyme trūksta žetonų");
             }
             accessToken = pair.accessToken;
             refreshToken = pair.refreshToken;
@@ -33,7 +33,7 @@
     async function send(path, options = {}) {
         const url = new URL(path, window.location.origin);
         if (url.origin !== window.location.origin || !url.pathname.startsWith("/api/")) {
-            throw new Error("Sesijos užklausos skirtos tik šios sistemos API.");
+            throw new Error("Sesijos užklausos skirtos tik šios sistemos API");
         }
 
         if (loggingOut || !accessToken) return new Response(null, { status: 401 });

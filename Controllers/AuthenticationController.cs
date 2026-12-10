@@ -1,8 +1,6 @@
-﻿using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Identity.Client;
 using Microsoft.IdentityModel.Tokens;
 using PROJEKTAS.Data;
 using PROJEKTAS.Models;
@@ -11,6 +9,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.RateLimiting;
+using System.Security.Cryptography;
 
 namespace PROJEKTAS.Controllers
 {
@@ -108,6 +107,13 @@ namespace PROJEKTAS.Controllers
             return Unauthorized();
         }
 
+        private static string HashRefreshToken(string token)
+        {
+            var bytes = Encoding.Unicode.GetBytes(token);
+            var hash = SHA256.HashData(bytes);
+            return "sha256:" + Convert.ToHexString(hash);
+        }
+
         private async Task<AuthResultVM> GenerateJwtTokenAsync(User user, string existingRefreshToken)
         {
             var authClaims = new List<Claim>()
@@ -131,39 +137,39 @@ namespace PROJEKTAS.Controllers
             var token = new JwtSecurityToken(
                 issuer: _configuration["JWT:ValidIssuer"],
                 audience: _configuration["JWT:ValidAudience"],
-                expires: DateTime.UtcNow.AddMinutes(10),
+                expires: DateTime.UtcNow.AddSeconds(10),
                 claims: authClaims,
                 signingCredentials: new SigningCredentials(authSigninKey, SecurityAlgorithms.HmacSha256)
                 );
 
             var jwtToken = new JwtSecurityTokenHandler().WriteToken(token);
-            var refreshToken = new RefreshToken();
+            var clientRefreshToken = existingRefreshToken;
 
-            if (string.IsNullOrEmpty(existingRefreshToken))
+            if (string.IsNullOrEmpty(clientRefreshToken))
             {
-                refreshToken = new RefreshToken()
+                clientRefreshToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                var now = DateTime.UtcNow;
+
+                _context.RefreshTokens.Add(new RefreshToken
                 {
                     JwtId = token.Id,
-                    IsRevoked = false,
                     UserId = user.Id,
-                    DateAdded = DateTime.UtcNow,
-                    DateExpire = DateTime.UtcNow.AddMonths(6),
-                    Token = Guid.NewGuid().ToString() + "-" + Guid.NewGuid().ToString()
-                };
+                    IsRevoked = false,
+                    DateAdded = now,
+                    DateExpire = now.AddMonths(6),
+                    Token = HashRefreshToken(clientRefreshToken)
+                });
 
-                await _context.AddAsync(refreshToken);
                 await _context.SaveChangesAsync();
             }
 
-            var response = new AuthResultVM()
+            return new AuthResultVM
             {
                 AccessToken = jwtToken,
-                RefreshToken = (string.IsNullOrEmpty(existingRefreshToken)) ? refreshToken.Token : existingRefreshToken,
+                RefreshToken = clientRefreshToken,
                 ExpiresAt = token.ValidTo,
                 Roles = userRoles
             };
-
-            return response;
         }
 
         [HttpPost("refresh-token")]
@@ -174,7 +180,7 @@ namespace PROJEKTAS.Controllers
             if (string.IsNullOrWhiteSpace(payload.RefreshToken) ||
                 !handler.CanReadToken(payload.AccessToken))
             {
-                return BadRequest("Reikalinga žetonų pora.");
+                return BadRequest("Reikalinga žetonų pora");
             }
 
             // Tik šiam veiksmui priimame JWT, kurio galiojimas jau pasibaigė.
@@ -196,7 +202,7 @@ namespace PROJEKTAS.Controllers
             }
             catch (ArgumentException)
             {
-                return BadRequest("Netinkamas JWT formatas.");
+                return BadRequest("Netinkamas JWT formatas");
             }
 
             var userId = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -207,10 +213,12 @@ namespace PROJEKTAS.Controllers
                 return Unauthorized();
             }
 
+            var submittedHash = HashRefreshToken(payload.RefreshToken);
+
             var activeToken = _context.RefreshTokens.Where(token =>
                 token.UserId == userId &&
                 token.JwtId == oldJwtId &&
-                token.Token == payload.RefreshToken &&
+                token.Token == submittedHash &&
                 !token.IsRevoked &&
                 token.DateExpire > DateTime.UtcNow);
 
@@ -229,10 +237,11 @@ namespace PROJEKTAS.Controllers
             var newRefreshToken = Convert.ToHexString(randomBytes);
             var result = await GenerateJwtTokenAsync(user, newRefreshToken);
             var newJwtId = handler.ReadJwtToken(result.AccessToken).Id;
+            var newRefreshHash = HashRefreshToken(newRefreshToken);
 
             var updatedRows = await activeToken.ExecuteUpdateAsync(update => update
                 .SetProperty(token => token.JwtId, newJwtId)
-                .SetProperty(token => token.Token, newRefreshToken));
+                .SetProperty(token => token.Token, newRefreshHash));
 
             if (updatedRows != 1)
             {
@@ -245,8 +254,10 @@ namespace PROJEKTAS.Controllers
         [HttpPost("logout")]
         public async Task<IActionResult> Logout([FromBody] LogoutVM payload)
         {
+            var submittedHash = HashRefreshToken(payload.RefreshToken);
+
             await _context.RefreshTokens
-                .Where(token => token.Token == payload.RefreshToken && !token.IsRevoked)
+                .Where(token => token.Token == submittedHash && !token.IsRevoked)
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(token => token.IsRevoked, true));
 

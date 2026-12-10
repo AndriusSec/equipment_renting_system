@@ -200,16 +200,16 @@
                             if (response.status === 204) {
                                 row.remove();
                                 filterEquipment();
-                                message.textContent = `Ištrinta: ${item.name} (${item.inventoryNumber}).`;
+                                message.textContent = `Ištrinta: ${item.name} (${item.inventoryNumber})`;
                             } else if (response.status === 401) {
-                                message.textContent = "Prisijunk iš naujo ir pakartok veiksmą.";
+                                message.textContent = "Prisijunk iš naujo ir pakartok veiksmą";
                             } else if (response.status === 403) {
-                                message.textContent = "Ši paskyra neturi teisės trinti įrangos.";
+                                message.textContent = "Ši paskyra neturi teisės trinti įrangos";
                             } else {
-                                message.textContent = `Ištrinti nepavyko (HTTP ${response.status}).`;
+                                message.textContent = `Ištrinti nepavyko (HTTP ${response.status})`;
                             }
                         } catch {
-                            if (session === currentSession) message.textContent = "Nepavyko gauti atsakymo iš serverio.";
+                            if (session === currentSession) message.textContent = "Nepavyko gauti atsakymo iš serverio";
                         } finally {
                             deleteButton.disabled = false;
                         }
@@ -217,6 +217,17 @@
 
                     row.append(" ", deleteButton);
                 }
+                const details = document.createElement("details");
+
+                const summary = document.createElement("summary");
+                summary.textContent = "Aprašymas";
+
+                const description = document.createElement("p");
+                description.textContent = item.description?.trim() || "Aprašymas nepateiktas.";
+
+                details.append(summary, description);
+                row.appendChild(details);
+
                 equipmentList.appendChild(row);
             }
 

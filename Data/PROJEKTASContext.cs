@@ -15,6 +15,11 @@ namespace PROJEKTAS.Data
         {
             base.OnModelCreating(modelBuilder);
 
+            modelBuilder.Entity<EquipmentCategory>().HasData(
+                new EquipmentCategory { Id = 1, Name = "Gręžimo, sukimo ir matavimo įrankiai" },
+                new EquipmentCategory { Id = 2, Name = "Pjovimo įrankiai" }
+            );
+
             modelBuilder.Entity<Equipment>()
             .HasIndex(e => e.InventoryNumber).IsUnique();
 
@@ -56,6 +61,8 @@ namespace PROJEKTAS.Data
         public DbSet<Equipment> EquipmentItems { get; set; }
 
         public DbSet<RefreshToken> RefreshTokens { get; set; }
+
+        public DbSet<EquipmentCategory> EquipmentCategories => Set<EquipmentCategory>();
 
         public static async Task SeedRoles(IApplicationBuilder applicationBuilder)
         {

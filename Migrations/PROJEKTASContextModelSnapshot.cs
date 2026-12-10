@@ -220,6 +220,36 @@ namespace PROJEKTAS.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PROJEKTAS.Models.EquipmentCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("EquipmentCategories");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Name = "Gręžimo, sukimo ir matavimo įrankiai"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Name = "Pjovimo įrankiai"
+                        });
+                });
+
             modelBuilder.Entity("PROJEKTAS.Models.RefreshToken", b =>
                 {
                     b.Property<int>("Id")

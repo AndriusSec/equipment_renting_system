@@ -62,6 +62,21 @@ namespace PROJEKTAS.Controllers
             return Ok(await _context.EquipmentItems.ToListAsync());
         }
 
+        [HttpGet("categories")]
+        public async Task<IActionResult> GetCategories(CancellationToken cancellationToken)
+        {
+            var categories = await _context.EquipmentCategories
+                .OrderBy(category => category.Name)
+                .Select(category => new
+                {
+                    id = category.Id,
+                    name = category.Name
+                })
+                .ToListAsync(cancellationToken);
+
+            return Ok(categories);
+        }
+
         [HttpGet("{id}")]
         public async Task<ActionResult<List<Equipment>>> GetEquipmentById(int id)
         {

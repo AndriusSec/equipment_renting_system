@@ -252,6 +252,39 @@ namespace PROJEKTAS.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PROJEKTAS.Models.EquipmentReservation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("EndsAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("EquipmentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("StartsAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("EquipmentId", "StartsAtUtc");
+
+                    b.ToTable("EquipmentReservations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EquipmentReservations_Period", "[EndsAtUtc] > [StartsAtUtc]");
+                        });
+                });
+
             modelBuilder.Entity("PROJEKTAS.Models.RefreshToken", b =>
                 {
                     b.Property<int>("Id")
@@ -409,6 +442,21 @@ namespace PROJEKTAS.Migrations
                     b.HasOne("PROJEKTAS.Models.EquipmentCategory", null)
                         .WithMany()
                         .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PROJEKTAS.Models.EquipmentReservation", b =>
+                {
+                    b.HasOne("PROJEKTAS.Models.Equipment", null)
+                        .WithMany()
+                        .HasForeignKey("EquipmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PROJEKTAS.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });

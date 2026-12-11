@@ -1,0 +1,35 @@
+﻿<!doctype html>
+<html lang="lt">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Įrangos inventorius | Įrangos inventorius</title>
+    <link rel="stylesheet" href="/inventory-app.css">
+    <script defer src="/api-session.js"></script>
+    <script defer src="/equipment-reservations.js"></script>
+    <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+    <main data-screen="inventory" hidden>
+        <nav aria-label="Pagrindinis meniu"><a data-route href="/inventory.html" aria-current="page">Inventorius</a><a data-route href="/reservations.html">Mano rezervacijos</a><button type="button" data-logout>Atsijungti</button></nav>
+        <h1 tabindex="-1">Įrangos inventorius</h1>
+        <p role="status" data-message></p>
+        <details id="addPanel" hidden>
+            <summary>Pridėti įrangą</summary>
+            <form id="addEquipmentForm">
+                <label>Pavadinimas <input name="name" required></label>
+                <label>Inventorinis numeris <input name="inventoryNumber" required></label>
+                <label>Aprašymas <input name="description" required></label>
+                <label>Kategorija <select name="categoryId" required><option value="">Pasirink kategoriją</option></select></label>
+                <button type="submit">Pridėti įrangą</button>
+            </form>
+        </details>
+        <label for="equipmentSearch">Ieškoti pagal pavadinimą, inventorinį numerį arba kategoriją</label>
+        <input id="equipmentSearch" type="search" placeholder="Pvz., IR-001">
+        <p id="emptyList" hidden></p>
+        <ul class="items" id="equipmentList"></ul>
+    </main>
+    <p id="navigationMessage" role="alert"></p>
+    <noscript>Puslapiui reikalingas įjungtas „JavaScript“.</noscript>
+</body>
+</html>

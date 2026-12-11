@@ -62,6 +62,17 @@ namespace PROJEKTAS.Data
             .WithMany()
             .HasForeignKey(equipment => equipment.CategoryId)
             .OnDelete(DeleteBehavior.NoAction);
+
+            modelBuilder.Entity<EquipmentReservation>(reservation =>
+            {
+                reservation.HasIndex(r => new { r.EquipmentId, r.StartsAtUtc });
+                reservation.HasOne<Equipment>().WithMany()
+                    .HasForeignKey(r => r.EquipmentId).OnDelete(DeleteBehavior.Cascade);
+                reservation.HasOne<User>().WithMany()
+                    .HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.NoAction);
+                reservation.ToTable("EquipmentReservations", table =>
+                    table.HasCheckConstraint("CK_EquipmentReservations_Period", "[EndsAtUtc] > [StartsAtUtc]"));
+            });
         }
 
         public DbSet<Equipment> EquipmentItems { get; set; }
@@ -69,6 +80,8 @@ namespace PROJEKTAS.Data
         public DbSet<RefreshToken> RefreshTokens { get; set; }
 
         public DbSet<EquipmentCategory> EquipmentCategories => Set<EquipmentCategory>();
+
+        public DbSet<EquipmentReservation> EquipmentReservations => Set<EquipmentReservation>();
 
         public static async Task SeedRoles(IApplicationBuilder applicationBuilder)
         {

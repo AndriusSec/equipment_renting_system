@@ -157,17 +157,21 @@ namespace PROJEKTAS.Controllers
 
         [Authorize(Roles = UserRoles.Admin)]
         [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteEquipment(int id)
+        public async Task<IActionResult> DeleteEquipment(int id, CancellationToken ct)
         {
-            var equipment = await _context.EquipmentItems.FindAsync(id);
-            if (equipment == null)
-            {
-                return NotFound();
-            }
+            await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+            var equipment = await _context.EquipmentItems
+                .FromSqlInterpolated($"SELECT * FROM dbo.EquipmentItems WITH (UPDLOCK, HOLDLOCK) WHERE Id = {id}")
+                .SingleOrDefaultAsync(ct);
+            if (equipment is null) return NotFound();
+
+            var now = DateTimeOffset.UtcNow;
+            if (await _context.EquipmentReservations.AnyAsync(r => r.EquipmentId == id && r.EndsAtUtc > now, ct))
+                return Conflict(new { message = "Įranga turi vykstančių arba būsimų rezervacijų" });
 
             _context.EquipmentItems.Remove(equipment);
-            await _context.SaveChangesAsync();
-
+            await _context.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             return NoContent();
         }
 

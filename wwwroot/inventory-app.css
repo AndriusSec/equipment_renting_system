@@ -1,0 +1,161 @@
+﻿:root {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: #172a33;
+    background: #f5f7f8;
+    line-height: 1.5;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+body {
+    margin: 0;
+}
+
+main, #navigationMessage {
+    max-width: 56rem;
+    margin: 0 auto;
+    padding: 1rem clamp(1rem, 3vw, 2rem);
+}
+
+    main[data-screen="login"] {
+        max-width: 32rem;
+        margin-top: 5vh;
+    }
+
+h1 {
+    line-height: 1.15;
+    font-size: clamp(1.7rem, 4vw, 2.4rem);
+}
+
+h2 {
+    font-size: 1.12rem;
+    margin: 0 0 .45rem;
+}
+
+a {
+    color: #105869;
+    text-underline-offset: .15em;
+}
+
+nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem 1.2rem;
+    align-items: center;
+    padding-bottom: .85rem;
+    border-bottom: 1px solid #bdcbce;
+}
+
+    nav [aria-current="page"] {
+        font-weight: 700;
+    }
+
+    nav button {
+        margin-left: auto;
+    }
+
+form {
+    display: grid;
+    gap: .75rem;
+}
+
+    form button {
+        justify-self: start;
+    }
+
+label {
+    display: block;
+}
+
+input, select, button {
+    font: inherit;
+    max-width: 100%;
+}
+
+input, select {
+    display: block;
+    border: 1px solid #84969b;
+    border-radius: .3rem;
+    padding: .38rem .55rem;
+    background: white;
+}
+
+    label > input, label > select, input[type="search"] {
+        width: min(100%, 28rem);
+    }
+
+    input[type="search"] {
+        margin-top: .25rem;
+    }
+
+button {
+    cursor: pointer;
+    border: 1px solid #aebdc1;
+    background: white;
+    color: #1b424c;
+    border-radius: .35rem;
+    padding: .33rem .7rem;
+}
+
+    button[type="submit"] {
+        background: #155967;
+        color: white;
+        border-color: #155967;
+    }
+
+    button:disabled {
+        cursor: wait;
+        opacity: .65;
+    }
+
+:focus-visible {
+    outline: 3px solid #327aab;
+    outline-offset: 2px;
+}
+
+.items {
+    list-style: none;
+    padding: 0;
+}
+
+    .items > li, #addPanel, #loginForm {
+        background: white;
+        border: 1px solid #d5dfe0;
+        border-radius: .5rem;
+        padding: 1rem;
+        margin-bottom: .75rem;
+        overflow-wrap: anywhere;
+    }
+
+    .items button, .items img {
+        margin: .2rem .25rem .2rem 0;
+        vertical-align: middle;
+    }
+
+    .items details {
+        margin: .4rem 0;
+    }
+
+summary {
+    cursor: pointer;
+    width: fit-content;
+}
+
+details[open] > summary {
+    margin-bottom: .6rem;
+}
+
+fieldset {
+    min-width: 0;
+    border: 1px solid #c1cdd0;
+}
+
+[role="status"]:empty, #navigationMessage:empty {
+    display: none;
+}

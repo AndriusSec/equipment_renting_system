@@ -1,0 +1,23 @@
+﻿<!doctype html>
+<html lang="lt">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mano rezervacijos | Įrangos inventorius</title>
+    <link rel="stylesheet" href="/inventory-app.css">
+    <script defer src="/api-session.js"></script>
+    <script defer src="/equipment-reservations.js"></script>
+    <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+    <main data-screen="reservations" hidden>
+        <nav aria-label="Pagrindinis meniu"><a data-route href="/inventory.html">Inventorius</a><a data-route href="/reservations.html" aria-current="page">Mano rezervacijos</a><button type="button" data-logout>Atsijungti</button></nav>
+        <h1 tabindex="-1">Mano rezervacijos</h1>
+        <p role="status" data-message></p>
+        <button type="button" id="refreshReservations">Atnaujinti sąrašą</button>
+        <ul class="items" id="myReservations"></ul>
+    </main>
+    <p id="navigationMessage" role="alert"></p>
+    <noscript>Puslapiui reikalingas įjungtas „JavaScript“.</noscript>
+</body>
+</html>

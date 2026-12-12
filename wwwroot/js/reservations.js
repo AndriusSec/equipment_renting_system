@@ -1,106 +1,217 @@
 ﻿import { requireSuccess } from "./api-response.js";
 
 const localTime = new Intl.DateTimeFormat("lt-LT", { dateStyle: "medium", timeStyle: "short" });
+const stateLabels = {
+    pending: "Laukiama patvirtinimo",
+    approved: "Patvirtinta",
+    rejected: "Atmesta",
+    cancelled: "Atšaukta",
+    ended: "Pasibaigusi"
+};
 
-export async function showReservations(main, session) {
-    const list = main.querySelector("#myReservations");
+function stateOf(record, now) {
+    if (record.cancelledAtUtc) return "cancelled";
+    if (record.decision === "Rejected") return "rejected";
+    if (Date.parse(record.endsAtUtc) <= now) return "ended";
+    return record.decision === "Pending" ? "pending" : "approved";
+}
+
+function stateText(record, state, manager) {
+    if (state === "ended" && record.decision === "Pending") return "Laikas praėjo be patvirtinimo";
+    if (state === "rejected" && !manager) return "Jūsų rezervacija atmesta.";
+    if (state === "approved" && !manager) return "Jūsų rezervacija patvirtinta.";
+    return stateLabels[state];
+}
+
+function periodText(record) {
+    return localTime.format(new Date(record.startsAtUtc)) + " – " + localTime.format(new Date(record.endsAtUtc));
+}
+
+function decisionNotice(previous, next) {
+    const waiting = new Set(previous.filter(r => r.decision === "Pending" && !r.cancelledAtUtc).map(r => r.id));
+    const updates = next.filter(r => waiting.has(r.id) && !r.cancelledAtUtc && r.decision !== "Pending");
+    if (!updates.length) return "";
+    if (updates.length > 1) return "Atnaujintos jūsų rezervacijos. Sprendimus rasite prie įrankių.";
+    const item = updates[0];
+    const result = item.decision === "Approved" ? "Jūsų rezervacija patvirtinta." : "Jūsų rezervacija atmesta.";
+    return item.equipmentName + " (" + item.inventoryNumber + ") · " + result;
+}
+
+function equipmentTitle(record, name) {
+    const title = document.createElement("h2");
+    if (record.equipmentId == null) {
+        title.textContent = name;
+    } else {
+        const link = document.createElement("a");
+        link.dataset.route = "";
+        link.href = "/inventory.html?iranga=" + encodeURIComponent(record.equipmentId);
+        link.textContent = name;
+        title.append(link);
+    }
+    return title;
+}
+
+function timeNote(label, value) {
+    const stamp = document.createElement("time");
+    stamp.dateTime = value;
+    stamp.textContent = localTime.format(new Date(value));
+    const note = document.createElement("p");
+    note.className = "reservation-note";
+    note.append(label + " · ", stamp);
+    return note;
+}
+
+export async function showReservations(main, session, signal) {
+    const manager = main.dataset.screen === "manage";
+    const list = main.querySelector(manager ? "#allReservations" : "#myReservations");
     const message = main.querySelector("[data-message]");
     const refresh = main.querySelector("#refreshReservations");
+    const filter = main.querySelector("#reservationFilter");
+    const empty = main.querySelector("#noReservations");
+    const endpoint = manager ? "/api/reservations/all" : "/api/reservations/mine";
+    let records = [];
     let busy = false;
+    let timer;
 
-    function render(records) {
+    function actionButton(text, action, record, name) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "reservation-" + action;
+        button.textContent = text;
+        button.addEventListener("click", () => {
+            if (busy) return;
+            const subject = manager ? record.userName + " – " + name : name;
+            if (window.confirm(text + " rezervaciją?\n" + subject + "\n" + periodText(record)))
+                load(action, record);
+        });
+        return button;
+    }
+
+    function render() {
         const now = Date.now();
         const fragment = document.createDocumentFragment();
-        for (const record of records) {
-            const start = new Date(record.startsAtUtc);
-            const end = new Date(record.endsAtUtc);
-            const cancelled = record.cancelledAtUtc != null;
+        let visible = records;
+        if (manager) {
+            visible = records.filter(record => filter.value === "all" || stateOf(record, now) === filter.value);
+            // Laukiantys prašymai viršuje, artimiausi pirmi. Likusi istorija jau surikiuota API.
+            visible.sort((a, b) => {
+                const aPending = stateOf(a, now) === "pending";
+                const bPending = stateOf(b, now) === "pending";
+                if (aPending && bPending) return Date.parse(a.startsAtUtc) - Date.parse(b.startsAtUtc);
+                return Number(bPending) - Number(aPending);
+            });
+            empty.hidden = visible.length > 0;
+            empty.textContent = records.length ? "Pasirinktos būsenos rezervacijų nėra." : "Kol kas rezervacijų nėra.";
+        }
+        for (const record of visible) {
             const row = document.createElement("li");
-            const title = document.createElement("h2");
+            const state = stateOf(record, now);
             const name = record.equipmentName + " (" + record.inventoryNumber + ")";
-            if (record.equipmentId != null) {
-                const link = document.createElement("a");
-                link.dataset.route = "";
-                link.href = "/inventory.html?iranga=" + encodeURIComponent(record.equipmentId);
-                link.textContent = name;
-                title.append(link);
-            } else {
-                title.textContent = name;
+            const badge = document.createElement("strong");
+            badge.className = "reservation-state " + state;
+            badge.textContent = stateText(record, state, manager);
+            row.append(equipmentTitle(record, name), badge);
+            if (manager) {
+                const owner = document.createElement("p");
+                owner.textContent = "Naudotojas · " + record.userName;
+                row.append(owner);
             }
-
             const period = document.createElement("p");
-            period.textContent = localTime.format(start) + " – " + localTime.format(end);
-            const state = document.createElement("p");
-            if (cancelled) state.textContent = "Atšaukta";
-            else if (end <= now) state.textContent = "Pasibaigusi";
-            else if (start <= now) state.textContent = "Vykstanti";
-            else state.textContent = "Būsima";
-            row.append(title, period, state);
-
-            if (cancelled) {
-                const stamp = document.createElement("time");
-                stamp.dateTime = record.cancelledAtUtc;
-                stamp.textContent = localTime.format(new Date(record.cancelledAtUtc));
+            period.textContent = periodText(record);
+            if (state === "approved")
+                period.append(Date.parse(record.startsAtUtc) <= now ? " · Vykstanti" : " · Būsima");
+            row.append(period);
+            if (record.cancelledAtUtc) {
+                row.append(timeNote("Atšaukimo laikas", record.cancelledAtUtc));
+            } else if (record.decidedAtUtc) {
+                row.append(timeNote(state === "ended" ? "Patvirtinta" : "Sprendimo laikas", record.decidedAtUtc));
+            }
+            if (manager && state === "pending" && record.isMine) {
                 const note = document.createElement("p");
-                note.append("Atšaukimo laikas: ", stamp);
+                note.textContent = "Jūsų prašymą gali įvertinti kitas vadovas.";
                 row.append(note);
-            } else if (end > now && record.equipmentId != null) {
-                const cancel = document.createElement("button");
-                cancel.type = "button";
-                cancel.textContent = "Atšaukti";
-                cancel.addEventListener("click", async () => {
-                    if (busy || !window.confirm("Atšaukti rezervaciją: " + name + "?")) return;
-                    busy = true;
-                    cancel.disabled = true;
-                    refresh.disabled = true;
-                    let notice = "";
-                    try {
-                        const url = "/api/equipment/" + record.equipmentId + "/reservations/" + record.id;
-                        const result = await session.send(url, { method: "DELETE" });
-                        if (result.status === 404) {
-                            notice = "Rezervacija nerasta.";
-                        } else {
-                            await requireSuccess(result);
-                            notice = "Rezervacija atšaukta.";
-                        }
-                        await fetchRecords(notice);
-                    } catch (error) {
-                        message.textContent = notice
-                            ? notice + " Sąrašą gali įkelti mygtuku „Atnaujinti sąrašą“."
-                            : error.message;
-                    } finally {
-                        busy = false;
-                        cancel.disabled = notice !== "";
-                        refresh.disabled = false;
-                    }
-                });
-                row.append(cancel);
+            } else if (manager && state === "pending" && record.equipmentId != null) {
+                const actions = document.createElement("div");
+                actions.className = "reservation-actions";
+                actions.append(actionButton("Patvirtinti", "approve", record, name),
+                    actionButton("Atmesti", "reject", record, name));
+                row.append(actions);
+            } else if (!manager && (state === "pending" || state === "approved") && record.equipmentId != null) {
+                row.append(actionButton("Atšaukti", "cancel", record, name));
             }
             fragment.append(row);
         }
         list.replaceChildren(fragment);
     }
 
-    async function fetchRecords(notice = "") {
-        const response = await session.send("/api/reservations/mine", { cache: "no-store" });
+    async function change(action, record) {
+        const cancel = action === "cancel";
+        const url = cancel
+            ? "/api/equipment/" + record.equipmentId + "/reservations/" + record.id
+            : "/api/reservations/" + record.id + "/" + action;
+        const response = await session.send(url, { method: cancel ? "DELETE" : "POST" });
+        if (response.status === 404 || response.status === 409) {
+            const error = await response.json().catch(() => null);
+            return error?.message || "Rezervacijos būsena pasikeitė.";
+        }
         await requireSuccess(response);
-        const records = await response.json();
-        if (!main.isConnected) return;
-        render(records);
-        message.textContent = notice || (records.length ? "" : "Kol kas rezervacijų nėra.");
+        if (cancel) return "Rezervacija atšaukta.";
+        return action === "approve" ? "Rezervacija patvirtinta." : "Rezervacija atmesta.";
     }
 
-    async function load() {
-        if (busy) return;
+    function scheduleRefresh() {
+        clearTimeout(timer);
+        timer = undefined;
+        if (manager || signal.aborted || !records.some(r => stateOf(r, Date.now()) === "pending")) return;
+        timer = setTimeout(() => {
+            if (!document.hidden) load();
+        }, 30000);
+    }
+
+    async function load(action, record) {
+        if (busy || signal.aborted) return;
         busy = true;
         refresh.disabled = true;
-        message.textContent = "Įkeliamos tavo rezervacijos…";
+        if (manager) filter.disabled = true;
+        let notice = "";
         try {
-            await fetchRecords();
-        } catch (error) { message.textContent = error.message; }
-        finally { busy = false; refresh.disabled = false; }
+            if (action) notice = await change(action, record);
+            if (signal.aborted) return;
+            const response = await session.send(endpoint, { cache: "no-store" });
+            if (response.status === 403) {
+                records = [];
+                list.replaceChildren();
+            }
+            await requireSuccess(response);
+            const next = await response.json();
+            if (signal.aborted) return;
+            if (!manager && !action) notice = decisionNotice(records, next);
+            records = next;
+            render();
+            message.textContent = notice || (!manager && !records.length ? "Kol kas rezervacijų nėra." : "");
+        } catch (error) {
+            if (signal.aborted) return;
+            message.textContent = notice
+                ? notice + " Sąrašo įkelti nepavyko. Paspauskite „Atnaujinti sąrašą“."
+                : error.message;
+            if (notice) {
+                records = [];
+                list.replaceChildren();
+            }
+        } finally {
+            busy = false;
+            refresh.disabled = false;
+            if (manager) filter.disabled = false;
+            scheduleRefresh();
+        }
     }
 
-    refresh.addEventListener("click", load);
+    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+    refresh.addEventListener("click", () => load());
+    if (manager) filter.addEventListener("change", render);
+    else document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && timer) load();
+    }, { signal });
+    message.textContent = "Įkeliamos rezervacijos…";
     await load();
 }

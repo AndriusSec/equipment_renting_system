@@ -166,8 +166,14 @@ namespace PROJEKTAS.Controllers
             if (equipment is null) return NotFound();
 
             var now = DateTimeOffset.UtcNow;
-            if (await _context.EquipmentReservations.AnyAsync(r => r.EquipmentId == id && r.EndsAtUtc > now, ct))
-                return Conflict(new { message = "Įranga turi vykstančių arba būsimų rezervacijų" });
+            var reservations = _context.EquipmentReservations.Where(r => r.EquipmentId == id);
+            if (await reservations.BlockingTime().AnyAsync(r => r.EndsAtUtc > now, ct))
+                return Conflict(new { message = "Įranga turi vykstančių arba būsimų rezervacijų." });
+
+            await reservations.ExecuteUpdateAsync(update => update
+                .SetProperty(r => r.ArchivedEquipmentName, equipment.Name)
+                .SetProperty(r => r.ArchivedInventoryNumber, equipment.InventoryNumber)
+                .SetProperty(r => r.EquipmentId, (int?)null), ct);
 
             _context.EquipmentItems.Remove(equipment);
             await _context.SaveChangesAsync(ct);

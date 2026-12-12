@@ -31,11 +31,19 @@ public class EquipmentReservationsController : ControllerBase
             return NotFound(new { message = "Įranga nerasta." });
 
         var now = DateTimeOffset.UtcNow;
-        var slots = await _context.EquipmentReservations
-            .Where(r => r.EquipmentId == equipmentId && r.CancelledAtUtc == null && r.EndsAtUtc > now)
+        var slots = await _context.EquipmentReservations.BlockingTime()
+            .Where(r => r.EquipmentId == equipmentId && r.EndsAtUtc > now)
             .OrderBy(r => r.StartsAtUtc)
-            .Select(r => new { r.Id, r.StartsAtUtc, r.EndsAtUtc, isMine = r.UserId == user.Id })
+            .Select(r => new
+            {
+                r.Id,
+                r.StartsAtUtc,
+                r.EndsAtUtc,
+                isMine = r.UserId == user.Id,
+                awaitingApproval = r.UserId == user.Id && r.Decision == ReservationDecision.Pending
+            })
             .ToListAsync(ct);
+        Response.Headers["Cache-Control"] = "no-store";
         return Ok(slots);
     }
 
@@ -58,13 +66,13 @@ public class EquipmentReservationsController : ControllerBase
             .SingleOrDefaultAsync(ct);
         if (equipment is null) return NotFound(new { message = "Įranga nerasta." });
 
-        var overlap = await _context.EquipmentReservations.FirstOrDefaultAsync(r =>
-            r.EquipmentId == equipmentId && r.CancelledAtUtc == null &&
+        var overlap = await _context.EquipmentReservations.BlockingTime().FirstOrDefaultAsync(r =>
+            r.EquipmentId == equipmentId &&
             r.StartsAtUtc < end && start < r.EndsAtUtc, ct);
         if (overlap is not null)
         {
             if (overlap.UserId == user.Id && overlap.StartsAtUtc == start && overlap.EndsAtUtc == end)
-                return Ok(new { overlap.Id, overlap.StartsAtUtc, overlap.EndsAtUtc });
+                return Ok(Receipt(overlap));
             return Conflict(new { message = "Šiuo laiku įranga jau rezervuota." });
         }
         if (start < DateTimeOffset.UtcNow)
@@ -80,8 +88,16 @@ public class EquipmentReservationsController : ControllerBase
         _context.EquipmentReservations.Add(reservation);
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return StatusCode(201, new { reservation.Id, reservation.StartsAtUtc, reservation.EndsAtUtc });
+        return StatusCode(201, Receipt(reservation));
     }
+
+    private static object Receipt(EquipmentReservation reservation) => new
+    {
+        reservation.Id,
+        reservation.StartsAtUtc,
+        reservation.EndsAtUtc,
+        Decision = reservation.Decision.ToString()
+    };
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Cancel(int equipmentId, int id, CancellationToken ct)
@@ -92,13 +108,15 @@ public class EquipmentReservationsController : ControllerBase
         var mine = _context.EquipmentReservations
             .Where(r => r.Id == id && r.EquipmentId == equipmentId && r.UserId == user.Id);
         var now = DateTimeOffset.UtcNow;
-        var changed = await mine.Where(r => r.CancelledAtUtc == null && r.EndsAtUtc > now)
+        var changed = await mine.BlockingTime().Where(r => r.EndsAtUtc > now)
             .ExecuteUpdateAsync(update => update.SetProperty(r => r.CancelledAtUtc, (DateTimeOffset?)now), ct);
         if (changed == 1) return NoContent();
 
-        var state = await mine.Select(r => new { r.CancelledAtUtc }).SingleOrDefaultAsync(ct);
+        var state = await mine.Select(r => new { r.CancelledAtUtc, r.Decision }).SingleOrDefaultAsync(ct);
         if (state is null) return NotFound(new { message = "Tokia tavo rezervacija nerasta." });
         if (state.CancelledAtUtc.HasValue) return NoContent();
+        if (state.Decision == ReservationDecision.Rejected)
+            return Conflict(new { message = "Ši rezervacija jau atmesta." });
         return Conflict(new { message = "Rezervacija jau pasibaigė." });
     }
 }

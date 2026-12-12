@@ -260,10 +260,29 @@ namespace PROJEKTAS.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ArchivedEquipmentName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ArchivedInventoryNumber")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("CancelledAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DecidedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("Decision")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset>("EndsAtUtc")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<int>("EquipmentId")
+                    b.Property<int?>("EquipmentId")
                         .HasColumnType("int");
 
                     b.Property<DateTimeOffset>("StartsAtUtc")
@@ -451,8 +470,7 @@ namespace PROJEKTAS.Migrations
                     b.HasOne("PROJEKTAS.Models.Equipment", null)
                         .WithMany()
                         .HasForeignKey("EquipmentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("PROJEKTAS.Models.User", null)
                         .WithMany()

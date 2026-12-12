@@ -4,7 +4,8 @@ import { showReservations } from "./reservations.js";
 const paths = new Map([
     ["/login.html", "login"],
     ["/inventory.html", "inventory"],
-    ["/reservations.html", "reservations"]
+    ["/reservations.html", "reservations"],
+    ["/manage-reservations.html", "manage"]
 ]);
 const templates = new Map();
 const initialScreen = document.querySelector("main[data-screen]");
@@ -13,16 +14,20 @@ const navigationMessage = document.getElementById("navigationMessage");
 let session = null;
 let roles = [];
 let navigation = 0;
+let screenLifetime = new AbortController();
 
 function loginFor(destination) {
     const url = new URL("/login.html", location.origin);
     if (destination.pathname === "/reservations.html") url.searchParams.set("next", "reservations");
+    if (destination.pathname === "/manage-reservations.html") url.searchParams.set("next", "manage");
     const id = destination.searchParams.get("iranga");
     if (destination.pathname === "/inventory.html" && /^\d+$/.test(id)) url.searchParams.set("iranga", id);
     return url;
 }
 
 function afterLogin(loginUrl) {
+    if (loginUrl.searchParams.get("next") === "manage")
+        return new URL("/manage-reservations.html", location.origin);
     if (loginUrl.searchParams.get("next") === "reservations")
         return new URL("/reservations.html", location.origin);
     const url = new URL("/inventory.html", location.origin);
@@ -55,6 +60,11 @@ async function go(input, mode = "push", notice = "") {
         url = afterLogin(url);
         mode = "replace";
     }
+    const manager = roles.includes("Manager");
+    if (url.pathname === "/manage-reservations.html" && !manager) {
+        url = new URL("/reservations.html", location.origin);
+        mode = "replace";
+    }
 
     navigationMessage.textContent = "";
     try {
@@ -63,6 +73,8 @@ async function go(input, mode = "push", notice = "") {
         if (mode === "replace") history.replaceState(null, "", url);
         else if (mode === "push" && location.href !== url.href) history.pushState(null, "", url);
         const main = document.importNode(template.main, true);
+        screenLifetime.abort();
+        screenLifetime = new AbortController();
         document.querySelector("main").replaceWith(main);
         main.hidden = false;
         document.title = template.title;
@@ -77,6 +89,14 @@ async function go(input, mode = "push", notice = "") {
         }
         const active = session;
         const logout = main.querySelector("[data-logout]");
+        if (manager) {
+            const link = document.createElement("a");
+            link.dataset.route = "";
+            link.href = "/manage-reservations.html";
+            link.textContent = "Rezervacijos";
+            if (url.pathname === link.pathname) link.setAttribute("aria-current", "page");
+            logout.before(link);
+        }
         logout.addEventListener("click", async () => {
             if (logout.disabled) return;
             logout.disabled = true;
@@ -89,13 +109,14 @@ async function go(input, mode = "push", notice = "") {
             } finally { logout.disabled = false; }
         });
         if (url.pathname === "/inventory.html") await showInventory(main, active, roles, url);
-        else await showReservations(main, active);
+        else await showReservations(main, active, screenLifetime.signal);
     } catch (error) {
         if (ticket === navigation) navigationMessage.textContent = error.message || "Nepavyko įkelti puslapio.";
     }
 }
 
 function endSession(url, notice) {
+    screenLifetime.abort();
     session = null;
     roles = [];
     document.querySelector("main").replaceChildren();

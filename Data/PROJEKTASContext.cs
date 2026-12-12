@@ -67,7 +67,7 @@ namespace PROJEKTAS.Data
             {
                 reservation.HasIndex(r => new { r.EquipmentId, r.StartsAtUtc });
                 reservation.HasOne<Equipment>().WithMany()
-                    .HasForeignKey(r => r.EquipmentId).OnDelete(DeleteBehavior.Cascade);
+                    .HasForeignKey(r => r.EquipmentId).OnDelete(DeleteBehavior.NoAction);
                 reservation.HasOne<User>().WithMany()
                     .HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.NoAction);
                 reservation.ToTable("EquipmentReservations", table =>

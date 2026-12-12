@@ -29,7 +29,7 @@
     const end = timeField("Iki");
     const confirm = document.createElement("button");
     confirm.type = "submit";
-    confirm.textContent = "Patvirtinti rezervaciją";
+    confirm.textContent = "Pateikti prašymą";
     controls.append(confirm);
     form.append(controls);
 
@@ -50,7 +50,7 @@
     }
 
     async function loadSlots() {
-        const response = await session.send(url);
+        const response = await session.send(url, { cache: "no-store" });
         await checkResponse(response);
         const slots = await response.json();
         list.replaceChildren();
@@ -62,7 +62,9 @@
             row.textContent = format.format(new Date(slot.startsAtUtc))
                 + " – " + format.format(new Date(slot.endsAtUtc));
             if (slot.isMine) {
-                row.append(" · Tavo rezervacija ");
+                row.append(slot.awaitingApproval
+                    ? " · Jūsų rezervacija laukia patvirtinimo "
+                    : " · Jūsų rezervacija patvirtinta ");
                 const cancel = document.createElement("button");
                 cancel.type = "button";
                 cancel.textContent = "Atšaukti";
@@ -123,8 +125,15 @@
                 body: JSON.stringify({ startsAt: from.toISOString(), endsAt: until.toISOString() })
             });
             await checkResponse(response);
+            const receipt = await response.json();
             form.reset();
-            status.textContent = "Įranga rezervuota.";
+            if (receipt.decision === "Approved") {
+                status.textContent = "Jūsų rezervacija jau patvirtinta.";
+            } else if (response.status === 200) {
+                status.textContent = "Prašymas jau pateiktas. Laukiama patvirtinimo.";
+            } else {
+                status.textContent = "Prašymas pateiktas. Sprendimą matysite skiltyje „Mano rezervacijos“.";
+            }
         });
     });
     return root;

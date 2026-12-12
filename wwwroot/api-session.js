@@ -23,7 +23,7 @@ function createApiSession(loginResult, onExpired) {
             }
             accessToken = pair.accessToken;
             refreshToken = pair.refreshToken;
-        } else if (response.status === 401 && !loggingOut) {
+        } else if ([400, 401, 403].includes(response.status) && !loggingOut) {
             accessToken = "";
             refreshToken = "";
             onExpired();
@@ -54,7 +54,13 @@ function createApiSession(loginResult, onExpired) {
 
         if (loggingOut || !accessToken) return response;
         headers.set("Authorization", "Bearer " + accessToken);
-        return fetch(url, { ...options, headers });
+        const retry = await fetch(url, { ...options, headers });
+        if (retry.status === 401 && !loggingOut && accessToken) {
+            accessToken = "";
+            refreshToken = "";
+            onExpired();
+        }
+        return retry;
     }
 
     async function logout() {

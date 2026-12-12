@@ -101,7 +101,8 @@ export async function showInventory(main, session, roles, url) {
         const description = document.createElement("p");
         description.textContent = item.description?.trim() || "Aprašymas nepateiktas.";
         details.append(summary, category, description);
-        row.append(details, createReservationControl(item, session));
+        row.append(details);
+        if (!canEdit && roles.includes("User")) row.append(createReservationControl(item, session));
         list.append(row);
     }
 

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PROJEKTAS.Data;
+using PROJEKTAS.Services;
 using PROJEKTAS.Models;
 using PROJEKTAS.ViewModels.Authentication;
 
@@ -48,7 +49,9 @@ public class EquipmentReservationsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> Reserve(int equipmentId, ReservationPeriod period, CancellationToken ct)
+    [Authorize(Policy = InventorySetup.ClientOnly)]
+    public async Task<IActionResult> Reserve(int equipmentId, ReservationPeriod period,
+        [FromServices] LithuanianHolidays holidays, CancellationToken ct)
     {
         var user = await _users.GetUserAsync(User);
         if (user is null) return Unauthorized();
@@ -58,7 +61,16 @@ public class EquipmentReservationsController : ControllerBase
         if (end <= start)
             return BadRequest(new { message = "Pabaiga turi būti vėlesnė už pradžią." });
 
-        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        // Tinklo užklausa vyksta prieš įrangos užrakinimą.
+        var pickup = LithuanianHolidays.PickupDate(start);
+        bool? closed = start > DateTimeOffset.UtcNow ? await holidays.IsClosedAsync(pickup, ct) : null;
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+        // Per kalendoriaus užklausą administratorius galėjo pakeisti paskyros teises.
+        var now = DateTimeOffset.UtcNow;
+        if (!await _context.Set<User>().AnyAsync(u => u.Id == user.Id && u.SecurityStamp == user.SecurityStamp &&
+                (!u.LockoutEnabled || u.LockoutEnd == null || u.LockoutEnd <= now), ct))
+            return Unauthorized();
         // Tos pačios įrangos rezervacijos paeiliui atlieka patikrą ir įrašymą.
         var equipment = await _context.EquipmentItems
             .FromSqlInterpolated($"SELECT * FROM dbo.EquipmentItems WITH (UPDLOCK, HOLDLOCK) WHERE Id = {equipmentId}")
@@ -78,6 +90,11 @@ public class EquipmentReservationsController : ControllerBase
         if (start < DateTimeOffset.UtcNow)
             return BadRequest(new { message = "Pasirink būsimą pradžios laiką." });
 
+        if (closed == true)
+            return BadRequest(new { message = $"{pickup:yyyy-MM-dd} yra šventinė diena. Pasirinkite kitą įrankio atsiėmimo datą." });
+        if (closed == null)
+            return StatusCode(503, new { message = "Nepavyko patikrinti atsiėmimo datos. Pabandykite vėliau." });
+
         var reservation = new EquipmentReservation
         {
             EquipmentId = equipmentId,
@@ -86,6 +103,8 @@ public class EquipmentReservationsController : ControllerBase
             EndsAtUtc = end
         };
         _context.EquipmentReservations.Add(reservation);
+        await _context.SaveChangesAsync(ct);
+        InventoryEvent.Record(_context, user, "Pateikė prašymą", $"Rezervacija #{reservation.Id} · {equipment.InventoryNumber}");
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return StatusCode(201, Receipt(reservation));
@@ -100,6 +119,7 @@ public class EquipmentReservationsController : ControllerBase
     };
 
     [HttpDelete("{id:int}")]
+    [Authorize(Policy = InventorySetup.ClientOnly)]
     public async Task<IActionResult> Cancel(int equipmentId, int id, CancellationToken ct)
     {
         var user = await _users.GetUserAsync(User);
@@ -108,9 +128,16 @@ public class EquipmentReservationsController : ControllerBase
         var mine = _context.EquipmentReservations
             .Where(r => r.Id == id && r.EquipmentId == equipmentId && r.UserId == user.Id);
         var now = DateTimeOffset.UtcNow;
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         var changed = await mine.BlockingTime().Where(r => r.EndsAtUtc > now)
             .ExecuteUpdateAsync(update => update.SetProperty(r => r.CancelledAtUtc, (DateTimeOffset?)now), ct);
-        if (changed == 1) return NoContent();
+        if (changed == 1)
+        {
+            InventoryEvent.Record(_context, user, "Atšaukė rezervaciją", $"Rezervacija #{id}");
+            await _context.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return NoContent();
+        }
 
         var state = await mine.Select(r => new { r.CancelledAtUtc, r.Decision }).SingleOrDefaultAsync(ct);
         if (state is null) return NotFound(new { message = "Tokia tavo rezervacija nerasta." });

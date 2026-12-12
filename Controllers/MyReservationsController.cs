@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PROJEKTAS.Data;
+using PROJEKTAS.Services;
 using PROJEKTAS.Models;
 using PROJEKTAS.ViewModels.Authentication;
 
@@ -23,10 +24,11 @@ public class MyReservationsController : ControllerBase
     }
 
     [HttpGet("mine")]
+    [Authorize(Policy = InventorySetup.ClientOnly)]
     public Task<IActionResult> GetMine(CancellationToken ct) => ListReservations(false, ct);
 
     [HttpGet("all")]
-    [Authorize(Roles = UserRoles.Manager)]
+    [Authorize(Roles = UserRoles.Manager + "," + UserRoles.Admin)]
     public Task<IActionResult> GetAll(CancellationToken ct) => ListReservations(true, ct);
 
     private async Task<IActionResult> ListReservations(bool forManager, CancellationToken ct)
@@ -65,12 +67,12 @@ public class MyReservationsController : ControllerBase
     }
 
     [HttpPost("{id:int}/approve")]
-    [Authorize(Roles = UserRoles.Manager)]
+    [Authorize(Roles = UserRoles.Manager + "," + UserRoles.Admin)]
     public Task<IActionResult> Approve(int id, CancellationToken ct) =>
         Decide(id, ReservationDecision.Approved, ct);
 
     [HttpPost("{id:int}/reject")]
-    [Authorize(Roles = UserRoles.Manager)]
+    [Authorize(Roles = UserRoles.Manager + "," + UserRoles.Admin)]
     public Task<IActionResult> Reject(int id, CancellationToken ct) =>
         Decide(id, ReservationDecision.Rejected, ct);
 
@@ -82,6 +84,7 @@ public class MyReservationsController : ControllerBase
         var now = DateTimeOffset.UtcNow;
         var target = _context.EquipmentReservations.Where(r => r.Id == id);
         // Patikra ir sprendimas vykdomi viena SQL komanda. Pirmas sprendimas lieka galioti.
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         var changed = await target
             .Where(r => r.UserId != manager.Id && r.EquipmentId != null &&
                         r.Decision == ReservationDecision.Pending &&
@@ -90,7 +93,14 @@ public class MyReservationsController : ControllerBase
                 .SetProperty(r => r.Decision, decision)
                 .SetProperty(r => r.DecidedAtUtc, (DateTimeOffset?)now)
                 .SetProperty(r => r.DecidedByUserId, manager.Id), ct);
-        if (changed == 1) return NoContent();
+        if (changed == 1)
+        {
+            var action = decision == ReservationDecision.Approved ? "Patvirtino rezervaciją" : "Atmetė rezervaciją";
+            InventoryEvent.Record(_context, manager, action, $"Rezervacija #{id}");
+            await _context.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return NoContent();
+        }
 
         var current = await target.Select(r => new
         {

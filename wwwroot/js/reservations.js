@@ -133,7 +133,7 @@ export async function showReservations(main, session, signal) {
             }
             if (manager && state === "pending" && record.isMine) {
                 const note = document.createElement("p");
-                note.textContent = "Jūsų prašymą gali įvertinti kitas vadovas.";
+                note.textContent = "Jūsų prašymą gali įvertinti kitas vadovas arba administratorius.";
                 row.append(note);
             } else if (manager && state === "pending" && record.equipmentId != null) {
                 const actions = document.createElement("div");

@@ -1,12 +1,40 @@
-﻿import { showInventory } from "./inventory.js";
-import { showReservations } from "./reservations.js?v=2";
+﻿import { showUsers } from "./users.js?v=5";
+import { showInventory } from "./inventory.js?v=5";
+import { showReservations } from "./reservations.js?v=5";
 
 const paths = new Map([
     ["/login.html", "login"],
     ["/inventory.html", "inventory"],
     ["/reservations.html", "reservations"],
-    ["/manage-reservations.html", "manage"]
+    ["/manage-reservations.html", "manage"],
+    ["/users.html", "users"]
 ]);
+function menuFor(roles) {
+    const links = new Map([["/inventory.html", "Inventorius"]]);
+    if (roles.includes("Admin") || roles.includes("Manager")) {
+        links.set("/manage-reservations.html", "Rezervacijos");
+    } else if (roles.includes("User")) {
+        links.set("/reservations.html", "Mano rezervacijos");
+    }
+    if (roles.includes("Admin")) links.set("/users.html", "Naudotojai");
+    return links;
+}
+
+function renderMenu(main, links, current) {
+    const nav = main.querySelector("nav");
+    const logout = nav.querySelector("[data-logout]");
+    nav.replaceChildren();
+    for (const [path, title] of links) {
+        const link = document.createElement("a");
+        link.href = path;
+        link.dataset.route = "";
+        link.textContent = title;
+        if (path === current) link.setAttribute("aria-current", "page");
+        nav.append(link);
+    }
+    nav.append(logout);
+}
+
 const templates = new Map();
 const initialScreen = document.querySelector("main[data-screen]");
 templates.set(initialScreen.dataset.screen, { main: initialScreen.cloneNode(true), title: document.title });
@@ -18,18 +46,18 @@ let screenLifetime = new AbortController();
 
 function loginFor(destination) {
     const url = new URL("/login.html", location.origin);
-    if (destination.pathname === "/reservations.html") url.searchParams.set("next", "reservations");
-    if (destination.pathname === "/manage-reservations.html") url.searchParams.set("next", "manage");
+    const screen = paths.get(destination.pathname);
+    if (screen && screen !== "login" && screen !== "inventory") url.searchParams.set("next", screen);
     const id = destination.searchParams.get("iranga");
     if (destination.pathname === "/inventory.html" && /^\d+$/.test(id)) url.searchParams.set("iranga", id);
     return url;
 }
 
 function afterLogin(loginUrl) {
-    if (loginUrl.searchParams.get("next") === "manage")
-        return new URL("/manage-reservations.html", location.origin);
-    if (loginUrl.searchParams.get("next") === "reservations")
-        return new URL("/reservations.html", location.origin);
+    const next = loginUrl.searchParams.get("next");
+    for (const [path, screen] of paths) {
+        if (screen === next && screen !== "login") return new URL(path, location.origin);
+    }
     const url = new URL("/inventory.html", location.origin);
     const id = loginUrl.searchParams.get("iranga");
     if (/^\d+$/.test(id)) url.searchParams.set("iranga", id);
@@ -60,9 +88,10 @@ async function go(input, mode = "push", notice = "") {
         url = afterLogin(url);
         mode = "replace";
     }
-    const manager = roles.includes("Manager");
-    if (url.pathname === "/manage-reservations.html" && !manager) {
-        url = new URL("/reservations.html", location.origin);
+    const links = menuFor(roles);
+    if (session && !links.has(url.pathname)) {
+        const fallback = links.has("/manage-reservations.html") ? "/manage-reservations.html" : "/reservations.html";
+        url = new URL(links.has(fallback) ? fallback : "/inventory.html", location.origin);
         mode = "replace";
     }
 
@@ -88,15 +117,8 @@ async function go(input, mode = "push", notice = "") {
             return;
         }
         const active = session;
+        renderMenu(main, links, url.pathname);
         const logout = main.querySelector("[data-logout]");
-        if (manager) {
-            const link = document.createElement("a");
-            link.dataset.route = "";
-            link.href = "/manage-reservations.html";
-            link.textContent = "Rezervacijos";
-            if (url.pathname === link.pathname) link.setAttribute("aria-current", "page");
-            logout.before(link);
-        }
         logout.addEventListener("click", async () => {
             if (logout.disabled) return;
             logout.disabled = true;
@@ -109,6 +131,7 @@ async function go(input, mode = "push", notice = "") {
             } finally { logout.disabled = false; }
         });
         if (url.pathname === "/inventory.html") await showInventory(main, active, roles, url);
+        else if (url.pathname === "/users.html") await showUsers(main, active, screenLifetime.signal);
         else await showReservations(main, active, screenLifetime.signal);
     } catch (error) {
         if (ticket === navigation) navigationMessage.textContent = error.message || "Nepavyko įkelti puslapio.";
@@ -139,7 +162,7 @@ function bindLogin(main, url) {
                 body: JSON.stringify({ userName: fields.get("userName"), password: fields.get("password") })
             });
             if (!response.ok) {
-                if (response.status === 401) message.textContent = "Neteisingas naudotojo vardas arba slaptažodis.";
+                if (response.status === 401) message.textContent = "Prisijungti nepavyko. Patikrinkite duomenis arba pabandykite vėliau.";
                 else if (response.status === 429) message.textContent = "Per daug bandymų. Netrukus bandyk dar kartą.";
                 else message.textContent = "Prisijungti nepavyko (HTTP " + response.status + ").";
                 return;

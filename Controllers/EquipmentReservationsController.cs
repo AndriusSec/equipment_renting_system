@@ -32,7 +32,7 @@ public class EquipmentReservationsController : ControllerBase
 
         var now = DateTimeOffset.UtcNow;
         var slots = await _context.EquipmentReservations
-            .Where(r => r.EquipmentId == equipmentId && r.EndsAtUtc > now)
+            .Where(r => r.EquipmentId == equipmentId && r.CancelledAtUtc == null && r.EndsAtUtc > now)
             .OrderBy(r => r.StartsAtUtc)
             .Select(r => new { r.Id, r.StartsAtUtc, r.EndsAtUtc, isMine = r.UserId == user.Id })
             .ToListAsync(ct);
@@ -59,7 +59,8 @@ public class EquipmentReservationsController : ControllerBase
         if (equipment is null) return NotFound(new { message = "Įranga nerasta." });
 
         var overlap = await _context.EquipmentReservations.FirstOrDefaultAsync(r =>
-            r.EquipmentId == equipmentId && r.StartsAtUtc < end && start < r.EndsAtUtc, ct);
+            r.EquipmentId == equipmentId && r.CancelledAtUtc == null &&
+            r.StartsAtUtc < end && start < r.EndsAtUtc, ct);
         if (overlap is not null)
         {
             if (overlap.UserId == user.Id && overlap.StartsAtUtc == start && overlap.EndsAtUtc == end)
@@ -88,11 +89,17 @@ public class EquipmentReservationsController : ControllerBase
         var user = await _users.GetUserAsync(User);
         if (user is null) return Unauthorized();
 
-        var removed = await _context.EquipmentReservations
-            .Where(r => r.Id == id && r.EquipmentId == equipmentId && r.UserId == user.Id)
-            .ExecuteDeleteAsync(ct);
-        if (removed == 0) return NotFound(new { message = "Tokia tavo rezervacija nerasta." });
-        return NoContent();
+        var mine = _context.EquipmentReservations
+            .Where(r => r.Id == id && r.EquipmentId == equipmentId && r.UserId == user.Id);
+        var now = DateTimeOffset.UtcNow;
+        var changed = await mine.Where(r => r.CancelledAtUtc == null && r.EndsAtUtc > now)
+            .ExecuteUpdateAsync(update => update.SetProperty(r => r.CancelledAtUtc, (DateTimeOffset?)now), ct);
+        if (changed == 1) return NoContent();
+
+        var state = await mine.Select(r => new { r.CancelledAtUtc }).SingleOrDefaultAsync(ct);
+        if (state is null) return NotFound(new { message = "Tokia tavo rezervacija nerasta." });
+        if (state.CancelledAtUtc.HasValue) return NoContent();
+        return Conflict(new { message = "Rezervacija jau pasibaigė." });
     }
 }
 

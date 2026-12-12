@@ -30,17 +30,19 @@ public class MyReservationsController : ControllerBase
 
         var reservations = await (
             from reservation in _context.EquipmentReservations
-            join equipment in _context.EquipmentItems on reservation.EquipmentId equals equipment.Id
+            join item in _context.EquipmentItems on reservation.EquipmentId equals (int?)item.Id into equipmentGroup
+            from equipment in equipmentGroup.DefaultIfEmpty()
             where reservation.UserId == user.Id
             orderby reservation.StartsAtUtc descending, reservation.Id descending
             select new
             {
                 reservation.Id,
                 reservation.EquipmentId,
-                EquipmentName = equipment.Name,
-                equipment.InventoryNumber,
+                EquipmentName = equipment == null ? reservation.ArchivedEquipmentName : equipment.Name,
+                InventoryNumber = equipment == null ? reservation.ArchivedInventoryNumber : equipment.InventoryNumber,
                 reservation.StartsAtUtc,
-                reservation.EndsAtUtc
+                reservation.EndsAtUtc,
+                reservation.CancelledAtUtc
             }
         ).ToListAsync(cancellationToken);
 

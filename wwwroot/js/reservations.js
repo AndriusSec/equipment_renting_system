@@ -73,6 +73,11 @@ export async function showReservations(main, session, signal) {
     let busy = false;
     let timer;
 
+    // Ankstesnė app.js versija perduoda tik main ir session.
+    function isActive() {
+        return refresh.isConnected && !signal?.aborted;
+    }
+
     function actionButton(text, action, record, name) {
         const button = document.createElement("button");
         button.type = "button";
@@ -162,35 +167,37 @@ export async function showReservations(main, session, signal) {
     function scheduleRefresh() {
         clearTimeout(timer);
         timer = undefined;
-        if (manager || signal.aborted || !records.some(r => stateOf(r, Date.now()) === "pending")) return;
+        if (manager || !isActive() || !records.some(r => stateOf(r, Date.now()) === "pending")) return;
         timer = setTimeout(() => {
             if (!document.hidden) load();
+            else if (!signal) scheduleRefresh();
         }, 30000);
     }
 
     async function load(action, record) {
-        if (busy || signal.aborted) return;
+        if (busy || !isActive()) return;
         busy = true;
         refresh.disabled = true;
         if (manager) filter.disabled = true;
         let notice = "";
         try {
             if (action) notice = await change(action, record);
-            if (signal.aborted) return;
+            if (!isActive()) return;
             const response = await session.send(endpoint, { cache: "no-store" });
+            if (!isActive()) return;
             if (response.status === 403) {
                 records = [];
                 list.replaceChildren();
             }
             await requireSuccess(response);
             const next = await response.json();
-            if (signal.aborted) return;
+            if (!isActive()) return;
             if (!manager && !action) notice = decisionNotice(records, next);
             records = next;
             render();
             message.textContent = notice || (!manager && !records.length ? "Kol kas rezervacijų nėra." : "");
         } catch (error) {
-            if (signal.aborted) return;
+            if (!isActive()) return;
             message.textContent = notice
                 ? notice + " Sąrašo įkelti nepavyko. Paspauskite „Atnaujinti sąrašą“."
                 : error.message;
@@ -206,12 +213,15 @@ export async function showReservations(main, session, signal) {
         }
     }
 
-    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+    signal?.addEventListener("abort", () => clearTimeout(timer), { once: true });
     refresh.addEventListener("click", () => load());
-    if (manager) filter.addEventListener("change", render);
-    else document.addEventListener("visibilitychange", () => {
-        if (!document.hidden && timer) load();
-    }, { signal });
+    if (manager) {
+        filter.addEventListener("change", render);
+    } else if (signal) {
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden && timer) load();
+        }, { signal });
+    }
     message.textContent = "Įkeliamos rezervacijos…";
     await load();
 }

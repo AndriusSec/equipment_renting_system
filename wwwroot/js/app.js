@@ -1,5 +1,5 @@
 ﻿import { showInventory } from "./inventory.js";
-import { showReservations } from "./reservations.js";
+import { showReservations } from "./reservations.js?v=2";
 
 const paths = new Map([
     ["/login.html", "login"],

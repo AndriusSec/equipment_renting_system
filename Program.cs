@@ -7,6 +7,7 @@ using PROJEKTAS.Models;
 using System.Text;
 using System.Threading.RateLimiting;
 using PROJEKTAS.ViewModels.Authentication;
+using PROJEKTAS.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -93,24 +94,7 @@ options.RequireHttpsMetadata = false;
     options.TokenValidationParameters = tokenValidationParameters;
 });
 
-PROJEKTAS.Services.LithuanianHolidays.Register(builder.Services);
-builder.Services.AddAuthorization(options =>
-{
-    options.AddPolicy("InventoryClient", policy =>
-        policy.RequireAuthenticatedUser()
-            .RequireRole("User")
-            .RequireAssertion(context =>
-                !context.User.IsInRole("Manager") &&
-                !context.User.IsInRole("Admin")));
-});
-
-// Naudotojo paskyros būsenos ir JWT versijos patikra
-builder.Services.AddScoped<PROJEKTAS.Services.InventoryAccessFilter>();
-
-builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
-{
-    options.Filters.AddService<PROJEKTAS.Services.InventoryAccessFilter>();
-});
+builder.Services.AddInventoryFeatures();
 
 var app = builder.Build();
 

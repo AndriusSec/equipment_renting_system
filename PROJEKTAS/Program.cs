@@ -104,6 +104,12 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseForwardedHeaders(new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor,
+    ForwardLimit = 1
+});
+
 app.UseHttpsRedirection();
 
 //ASP.NET Core gal?s pateikti naršyklei HTML failus

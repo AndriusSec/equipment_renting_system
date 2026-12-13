@@ -10,6 +10,7 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Cryptography;
+using PROJEKTAS.Services;
 
 namespace PROJEKTAS.Controllers
 {
@@ -97,14 +98,7 @@ namespace PROJEKTAS.Controllers
 
             var user = await _userManager.FindByNameAsync(payload.UserName);
 
-            // Tikriname, ar naudotojas egzistuoja ir nėra užblokuotas
-            if (user == null || await _userManager.IsLockedOutAsync(user))
-            {
-                return Unauthorized();
-            }
-
-            // Tikriname slaptažodį
-            if (!await _userManager.CheckPasswordAsync(user, payload.Password))
+            if (user is null || !await _userManager.CheckInventoryPasswordAsync(user, payload.Password))
             {
                 return Unauthorized();
             }

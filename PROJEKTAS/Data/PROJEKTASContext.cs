@@ -83,6 +83,8 @@ namespace PROJEKTAS.Data
 
         public DbSet<EquipmentReservation> EquipmentReservations => Set<EquipmentReservation>();
 
+        public DbSet<InventoryEvent> InventoryEvents => Set<InventoryEvent>();
+
         public static async Task SeedRoles(IApplicationBuilder applicationBuilder)
         {
             using (var serviceScope = applicationBuilder.ApplicationServices.CreateScope())

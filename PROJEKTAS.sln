@@ -3,9 +3,11 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.14.37710.0
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PROJEKTAS", "PROJEKTAS.csproj", "{CD375DA7-58F3-460C-B305-AF39F8C2577F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PROJEKTAS", "PROJEKTAS\PROJEKTAS.csproj", "{CD375DA7-58F3-460C-B305-AF39F8C2577F}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PROJEKTASGateway", "..\PROJEKTASGateway\PROJEKTASGateway.csproj", "{C1746C41-C92B-4549-858B-9E3274F30C65}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PROJEKTASGateway", "PROJEKTASGateway\PROJEKTASGateway.csproj", "{C1746C41-C92B-4549-858B-9E3274F30C65}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PROJEKTAS.IntegrationTests", "PROJEKTAS.IntegrationTests\PROJEKTAS.IntegrationTests.csproj", "{52C4694F-483E-829C-332B-D2ECA21DD0B6}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -21,6 +23,10 @@ Global
 		{C1746C41-C92B-4549-858B-9E3274F30C65}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C1746C41-C92B-4549-858B-9E3274F30C65}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{C1746C41-C92B-4549-858B-9E3274F30C65}.Release|Any CPU.Build.0 = Release|Any CPU
+		{52C4694F-483E-829C-332B-D2ECA21DD0B6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{52C4694F-483E-829C-332B-D2ECA21DD0B6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{52C4694F-483E-829C-332B-D2ECA21DD0B6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{52C4694F-483E-829C-332B-D2ECA21DD0B6}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

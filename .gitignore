@@ -60,3 +60,23 @@ nunit-*.xml
 bin/
 obj/
 appsettings.json
+
+# Vietiniai parametrai, naudotojo nustatymai ir kūrimo rezultatai
+.vs/
+[Bb]in/
+[Oo]bj/
+TestResults/
+*.user
+*.suo
+*.slnLaunch.user
+*.pubxml
+*.mdf
+*.ldf
+*.bak
+*.pfx
+*.key
+*.pem
+.env
+.env.*
+secrets.json
+appsettings*.json

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.DependencyInjection;
 using PROJEKTAS.Data;
 using PROJEKTAS.Models;
 using PROJEKTAS.ViewModels.Authentication;
@@ -13,6 +14,12 @@ namespace PROJEKTAS.Services;
 
 public static class InventorySecurity
 {
+    public static void Register(IServiceCollection services)
+    {
+        services.AddScoped<InventoryAccessFilter>();
+        services.Configure<MvcOptions>(options => options.Filters.AddService<InventoryAccessFilter>());
+    }
+
     public const string VersionClaim = "inventory_version";
 
     // Po rolės arba blokavimo pakeitimo senos prieigos teisės nebegalioja.
@@ -71,8 +78,18 @@ public sealed class InventoryAccessFilter : IAsyncActionFilter
             return;
         }
 
+        // Prieigos žetono rolės taip pat turi sutapti su aktualiomis rolėmis.
+        var roles = await _users.GetRolesAsync(actor);
+        if (new[] { UserRoles.User, UserRoles.Manager, UserRoles.Admin }
+            .Any(role => http.User.IsInRole(role) != roles.Contains(role)))
+        {
+            context.Result = new UnauthorizedResult();
+            return;
+        }
+
+        http.Items[typeof(InventoryAccessFilter)] = true;
         // Įrangos pakeitimas ir jo istorija įrašomi tuo pačiu SaveChanges iškvietimu.
-        void OnSaving(object? sender, Microsoft.EntityFrameworkCore.SavingChangesEventArgs args) =>
+        void OnSaving(object? sender, EventArgs args) =>
             InventoryEvent.RecordEquipment(_db, actor);
 
         _db.SavingChanges += OnSaving;

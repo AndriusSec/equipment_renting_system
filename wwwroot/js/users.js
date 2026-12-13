@@ -66,6 +66,7 @@ function eventRow(event) {
 export async function showUsers(main, session, signal) {
     const accounts = main.querySelector("#accounts");
     const events = main.querySelector("#events");
+    const audit = main.querySelector("#audit");
     const message = main.querySelector("[data-message]");
     const reload = main.querySelector("#refreshAccounts");
     let busy = false;
@@ -98,21 +99,36 @@ export async function showUsers(main, session, signal) {
             if (signal.aborted) return;
             accounts.replaceChildren(...users.map(user => accountRow(user, load)));
             message.textContent = notice;
-            const log = await session.send("/api/admin/events", { cache: "no-store" });
-            await requireSuccess(log);
-            const entries = await log.json();
-            if (signal.aborted) return;
-            events.replaceChildren(...entries.map(eventRow));
-            if (!entries.length) events.append(element("li", "Veiksmų dar nėra."));
+            await loadEvents();
         } catch (error) {
             if (signal.aborted) return;
             message.textContent = [notice, error.message, "Atnaujinkite sąrašą."].filter(Boolean).join(" ");
             accounts.replaceChildren();
             events.replaceChildren();
+            audit.hidden = true;
         } finally {
             accounts.inert = false;
             reload.disabled = false;
             busy = false;
+        }
+    }
+
+    async function loadEvents() {
+        events.replaceChildren();
+        audit.hidden = true;
+        try {
+            const log = await session.send("/api/admin/events", { cache: "no-store" });
+            if (signal.aborted || log.status === 204) return;
+            await requireSuccess(log);
+            const entries = log.status === 204 ? [] : await log.json();
+            if (signal.aborted) return;
+            audit.hidden = false;
+            events.replaceChildren(...entries.map(eventRow));
+            if (!entries.length) events.append(element("li", "Veiksmų dar nėra."));
+        } catch (error) {
+            if (signal.aborted) return;
+            audit.hidden = false;
+            events.append(element("li", error.message || "Nepavyko gauti veiksmų istorijos."));
         }
     }
 

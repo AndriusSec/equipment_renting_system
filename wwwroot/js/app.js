@@ -1,4 +1,4 @@
-﻿import { showUsers } from "./users.js?v=5";
+﻿import { showUsers } from "./users.js?v=7";
 import { showInventory } from "./inventory.js?v=5";
 import { showReservations } from "./reservations.js?v=5";
 

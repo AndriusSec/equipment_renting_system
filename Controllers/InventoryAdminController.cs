@@ -63,6 +63,8 @@ public sealed class InventoryAdminController : ControllerBase
     [HttpPatch("users/{id}")]
     public async Task<IActionResult> ChangeUser(string id, AccountChange change, CancellationToken ct)
     {
+        if (!HttpContext.Items.ContainsKey(typeof(InventoryAccessFilter)))
+            return StatusCode(503, new { message = "Nepaleista paskyrų būsenos patikra. Patikrinkite Program.cs." });
         bool changingRole = change.Role != null;
         if (changingRole == change.Locked.HasValue || (change.Role != null && !Roles.Contains(change.Role)))
             return BadRequest(new { message = "Pasirinkite vieną veiksmą ir leistiną rolę." });
@@ -125,8 +127,16 @@ public sealed class InventoryAdminController : ControllerBase
         }
 
         if (!(await _users.UpdateSecurityStampAsync(target)).Succeeded) return UpdateConflict();
-        await _db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE dbo.RefreshTokens SET IsRevoked = 1 WHERE UserId = {target.Id} AND IsRevoked = 0", ct);
+        try
+        {
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE dbo.RefreshTokens SET IsRevoked = 1 WHERE UserId = {target.Id} AND IsRevoked = 0", ct);
+        }
+        catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number is 207 or 208)
+        {
+            // Be žetonų atšaukimo transakcijos nepatvirtiname.
+            return StatusCode(503, new { message = "Nepavyko atšaukti sesijų. Patikrinkite RefreshTokens lentelės stulpelius. Pakeitimas neišsaugotas." });
+        }
         InventoryEvent.Record(_db, actor, action, target.UserName ?? target.Id);
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -139,6 +149,8 @@ public sealed class InventoryAdminController : ControllerBase
     [HttpGet("events")]
     public async Task<IActionResult> Events(CancellationToken ct)
     {
+        if (!InventoryEvent.IsConfigured(_db))
+            return Ok(Array.Empty<object>());
         var events = await _db.Set<InventoryEvent>().AsNoTracking().OrderByDescending(e => e.Id)
             .Take(100).Select(e => new { e.CreatedAtUtc, e.ActorName, e.Action, e.Target })
             .ToListAsync(ct);

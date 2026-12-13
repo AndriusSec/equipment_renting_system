@@ -92,19 +92,27 @@ namespace PROJEKTAS.Controllers
         {
             if (!ModelState.IsValid)
             {
-                return BadRequest("Please, provide all required fields");
+                return BadRequest("Užpildykite visus privalomus laukus.");
             }
 
             var user = await _userManager.FindByNameAsync(payload.UserName);
 
-            if (user != null && await _userManager.CheckPasswordAsync(user, payload.Password))
+            // Tikriname, ar naudotojas egzistuoja ir nėra užblokuotas
+            if (user == null || await _userManager.IsLockedOutAsync(user))
             {
-                var tokenValue = await GenerateJwtTokenAsync(user, "");
-
-                return Ok(tokenValue);
+                return Unauthorized();
             }
 
-            return Unauthorized();
+            // Tikriname slaptažodį
+            if (!await _userManager.CheckPasswordAsync(user, payload.Password))
+            {
+                return Unauthorized();
+            }
+
+            // Generuojame JWT žetoną
+            var tokenValue = await GenerateJwtTokenAsync(user, "");
+
+            return Ok(tokenValue);
         }
 
         private static string HashRefreshToken(string token)
@@ -120,6 +128,10 @@ namespace PROJEKTAS.Controllers
             {
                 new Claim(ClaimTypes.Name, user.UserName),
                 new Claim(ClaimTypes.NameIdentifier, user.Id),
+
+                // Paskyros saugumo versija
+                PROJEKTAS.Services.InventorySecurity.SessionClaim(user),
+
                 new Claim(JwtRegisteredClaimNames.Email, user.Email),
                 new Claim(JwtRegisteredClaimNames.Sub, user.Email),
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
@@ -228,7 +240,12 @@ namespace PROJEKTAS.Controllers
             }
 
             var user = await _userManager.FindByIdAsync(userId);
-            if (user is null)
+
+            // Tikriname, ar naudotojas egzistuoja,
+            // nėra užblokuotas ir jo saugumo versija nepasikeitė
+            if (user is null ||
+                await _userManager.IsLockedOutAsync(user) ||
+                !PROJEKTAS.Services.InventorySecurity.IsCurrent(principal, user))
             {
                 return Unauthorized();
             }

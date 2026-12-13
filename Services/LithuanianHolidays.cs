@@ -1,11 +1,25 @@
 ﻿using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace PROJEKTAS.Services;
 
 public sealed class LithuanianHolidays
 {
+    public static void Register(IServiceCollection services)
+    {
+        services.AddMemoryCache();
+        services.AddHttpClient(nameof(LithuanianHolidays), client =>
+        {
+            client.BaseAddress = new Uri("https://nagerholidays.com/");
+            client.Timeout = TimeSpan.FromSeconds(4);
+            client.MaxResponseContentBufferSize = 512 * 1024;
+        });
+        services.AddSingleton<LithuanianHolidays>();
+    }
+
     private static readonly TimeZoneInfo Vilnius = TimeZoneInfo.FindSystemTimeZoneById(
         OperatingSystem.IsWindows() ? "FLE Standard Time" : "Europe/Vilnius");
     private readonly IMemoryCache _cache;
@@ -21,29 +35,35 @@ public sealed class LithuanianHolidays
     }
 
     private sealed record Holiday(DateOnly Date, string CountryCode, bool NationalHoliday, string[]? HolidayTypes);
-    private sealed record Calendar(HashSet<DateOnly>? Days);
+    private sealed record Calendar(HashSet<DateOnly>? Days, string Source);
+    public sealed record PickupCheck(bool? Closed, string Source);
 
     public static DateOnly PickupDate(DateTimeOffset start) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(start, Vilnius).DateTime);
 
-    // null reiškia, kad šių metų kalendoriaus patikrinti nepavyko.
-    public async Task<bool?> IsClosedAsync(DateOnly date, CancellationToken ct)
+    // Closed == null reiškia, kad šių metų kalendorius neprieinamas.
+    public async Task<PickupCheck> CheckPickupAsync(DateOnly date, CancellationToken ct)
     {
         // Motinos ir Tėvo dienos ne visada įtrauktos į paslaugos kalendorių.
         if ((date.Month == 5 || date.Month == 6) && date.Day <= 7 && date.DayOfWeek == DayOfWeek.Sunday)
-            return true;
+            return new PickupCheck(true, "local");
+
         var key = $"inventory-holidays-LT-{date.Year}";
-        if (_cache.TryGetValue(key, out Calendar? cached)) return cached?.Days?.Contains(date);
+        if (_cache.TryGetValue(key, out Calendar? cached) && cached != null)
+            return new PickupCheck(cached.Days?.Contains(date), cached.Source);
 
         await _download.WaitAsync(ct);
         try
         {
-            if (_cache.TryGetValue(key, out cached)) return cached?.Days?.Contains(date);
-            var days = await FetchAsync(date.Year, ct);
-            var ttl = days == null ? TimeSpan.FromMinutes(2) : TimeSpan.FromHours(24);
-            days ??= OfflineCalendar(date.Year);
-            _cache.Set(key, new Calendar(days), ttl);
-            return days?.Contains(date);
+            if (_cache.TryGetValue(key, out cached) && cached != null)
+                return new PickupCheck(cached.Days?.Contains(date), cached.Source);
+
+            var remote = await FetchAsync(date.Year, ct);
+            var days = remote ?? OfflineCalendar(date.Year);
+            var source = remote != null ? "nager" : days != null ? "fallback" : "unavailable";
+            var ttl = remote == null ? TimeSpan.FromMinutes(2) : TimeSpan.FromHours(24);
+            _cache.Set(key, new Calendar(days, source), ttl);
+            return new PickupCheck(days?.Contains(date), source);
         }
         finally
         {

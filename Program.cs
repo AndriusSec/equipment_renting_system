@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+ï»¿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -84,12 +84,32 @@ builder.Services.AddAuthentication(options =>
     options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
     options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
 })
+
 //JWT Bearer
 .AddJwtBearer(options =>
 {
 options.SaveToken = true;
 options.RequireHttpsMetadata = false;
     options.TokenValidationParameters = tokenValidationParameters;
+});
+
+PROJEKTAS.Services.LithuanianHolidays.Register(builder.Services);
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("InventoryClient", policy =>
+        policy.RequireAuthenticatedUser()
+            .RequireRole("User")
+            .RequireAssertion(context =>
+                !context.User.IsInRole("Manager") &&
+                !context.User.IsInRole("Admin")));
+});
+
+// Naudotojo paskyros bÅ«senos ir JWT versijos patikra
+builder.Services.AddScoped<PROJEKTAS.Services.InventoryAccessFilter>();
+
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.MvcOptions>(options =>
+{
+    options.Filters.AddService<PROJEKTAS.Services.InventoryAccessFilter>();
 });
 
 var app = builder.Build();
@@ -102,7 +122,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-//ASP.NET Core gal?s pateikti naršyklei HTML failus
+//ASP.NET Core gal?s pateikti narÅ¡yklei HTML failus
 app.UseStaticFiles();
 
 app.UseRouting();
@@ -121,7 +141,7 @@ if (args.Length == 2 && (args[0] == "--grant-manager" || args[0] == "--grant-adm
     var roleName = args[0] == "--grant-admin" ? UserRoles.Admin : UserRoles.Manager;
     if (!app.Environment.IsDevelopment())
     {
-        Console.WriteLine("Ši komanda skirta vietinei kurimo aplinkai");
+        Console.WriteLine("Å i komanda skirta vietinei kurimo aplinkai");
         return;
     }
 
@@ -137,7 +157,7 @@ if (args.Length == 2 && (args[0] == "--grant-manager" || args[0] == "--grant-adm
 
     if (await userManager.IsInRoleAsync(user, roleName))
     {
-        Console.WriteLine($"Ši paskyra jau turi {roleName} role");
+        Console.WriteLine($"Å i paskyra jau turi {roleName} role");
         return;
     }
 

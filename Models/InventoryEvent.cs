@@ -14,8 +14,13 @@ public sealed class InventoryEvent
     [MaxLength(120)] public string Action { get; set; } = null!;
     [MaxLength(512)] public string Target { get; set; } = null!;
 
+    // Veiksmų istorija įjungiama įregistravus modelį ir pritaikius migraciją.
+    public static bool IsConfigured(PROJEKTASContext db) =>
+        db.Model.FindEntityType(typeof(InventoryEvent)) != null;
+
     public static void Record(PROJEKTASContext db, User actor, string action, string target)
     {
+        if (!IsConfigured(db)) return;
         db.Set<InventoryEvent>().Add(new InventoryEvent
         {
             ActorId = actor.Id,
@@ -27,6 +32,7 @@ public sealed class InventoryEvent
 
     public static void RecordEquipment(PROJEKTASContext db, User actor)
     {
+        if (!IsConfigured(db)) return;
         foreach (var entry in db.ChangeTracker.Entries<Equipment>().ToList())
         {
             var action = entry.State switch

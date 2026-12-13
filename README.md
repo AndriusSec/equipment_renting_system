@@ -25,7 +25,21 @@ flowchart LR
 
 ## Kaip paleisti
 
-Vietinei aplinkai reikia „Windows“, **.NET 9 SDK**, „Visual Studio 2022“ su ASP.NET kūrimo įrankiais ir **SQL Server Express LocalDB** (`(localdb)\MSSQLLocalDB`). Pirmą kartą atkuriant „NuGet“ paketus reikia interneto ryšio.
+Vietinei aplinkai reikia „Windows“, „Visual Studio 2022“ su ASP.NET kūrimo įrankiais ir **SQL Server Express LocalDB** (`(localdb)\MSSQLLocalDB`). Pirmą kartą atkuriant „NuGet“ paketus reikia interneto ryšio.
+
+Projektai naudoja dvi .NET versijas.
+
+- **API ir integraciniams testams** reikia [.NET 9 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/9.0) (`net9.0`).
+- **YARP vartams** (`net8.0`) reikia .NET Runtime 8.0 ir ASP.NET Core Runtime 8.0. Abi vykdymo aplinkas galima įdiegti kartu su [.NET 8 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/8.0). Jei jos jau įdiegtos, papildomo SDK nereikia.
+
+„PowerShell“ lange gali patikrinti, kas jau įdiegta.
+
+```powershell
+dotnet --list-sdks
+dotnet --list-runtimes
+```
+
+Pirmajame sąraše ieškok `9.0.x` SDK. Jei paleisi visą sistemą, antrajame turi būti `Microsoft.AspNetCore.App` ir `Microsoft.NETCore.App` įrašai su abiem versijomis – `8.0.x` ir `9.0.x`. Vien integraciniams testams vartų paleisti nereikia.
 
 ### 1. Paruošk sprendinį
 
@@ -151,6 +165,8 @@ Rezervacijos prašymo laukai `startsAt` ir `endsAt` priima ISO 8601 laiką su UT
 ```
 
 ### Sesijos ir užklausų ribojimas
+
+Penkis kartus iš eilės įvedus neteisingą esamos paskyros slaptažodį, paskyra užrakinama 10 minučių. Sėkmingai prisijungus nesėkmingų bandymų skaitiklis grąžinamas į nulį.
 
 Prieigos žetonas galioja 10 minučių. Naršyklė laiko žetonus atmintyje, todėl iš naujo įkėlus puslapį gali tekti prisijungti dar kartą. Atnaujinant sesiją išduodama nauja žetonų pora. Duomenų bazėje saugoma atnaujinimo žetono SHA-256 maišos reikšmė. Administratoriui užblokavus paskyrą arba pakeitus jos rolę, senoji sesija nebegalioja.
 

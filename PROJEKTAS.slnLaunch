@@ -2,8 +2,16 @@
   {
     "Name": "API ir YARP",
     "Projects": [
-      { "Path": "PROJEKTAS\\PROJEKTAS.csproj", "Action": "Start", "DebugTarget": "https" },
-      { "Path": "PROJEKTASGateway\\PROJEKTASGateway.csproj", "Action": "Start", "DebugTarget": "https" }
+      {
+        "Path": "PROJEKTAS\\PROJEKTAS.csproj",
+        "Action": "Start",
+        "DebugTarget": "https"
+      },
+      {
+        "Path": "PROJEKTASGateway\\PROJEKTASGateway.csproj",
+        "Action": "Start",
+        "DebugTarget": "https"
+      }
     ]
   }
 ]

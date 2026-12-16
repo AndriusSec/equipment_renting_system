@@ -1,8 +1,4 @@
-﻿import { showUsers } from "./users.js?v=7";
-import { showInventory } from "./inventory.js?v=5";
-import { showReservations } from "./reservations.js?v=5";
-
-const paths = new Map([
+﻿const paths = new Map([
     ["/login.html", "login"],
     ["/inventory.html", "inventory"],
     ["/reservations.html", "reservations"],
@@ -39,6 +35,7 @@ const templates = new Map();
 const initialScreen = document.querySelector("main[data-screen]");
 templates.set(initialScreen.dataset.screen, { main: initialScreen.cloneNode(true), title: document.title });
 const navigationMessage = document.getElementById("navigationMessage");
+const accountChanges = typeof BroadcastChannel === "function" ? new BroadcastChannel("inventory-auth") : null;
 let session = null;
 let roles = [];
 let navigation = 0;
@@ -75,6 +72,18 @@ async function loadTemplate(url) {
         templates.set(screen, { main, title: page.title });
     }
     return templates.get(screen);
+}
+
+// Prisijungimo forma gali veikti ir tada, kai nepavyksta įkelti kito puslapio kodo.
+async function loadView(path) {
+    try {
+        if (path === "/inventory.html") return (await import("./inventory.js?v=6")).showInventory;
+        if (path === "/users.html") return (await import("./users.js?v=7")).showUsers;
+        return (await import("./reservations.js?v=5")).showReservations;
+    } catch (error) {
+        console.error("Nepavyko įkelti puslapio modulio.", error);
+        throw new Error("Nepavyko įkelti pasirinkto puslapio. Atnaujinkite jį klavišais „Ctrl + F5“.");
+    }
 }
 
 async function go(input, mode = "push", notice = "") {
@@ -124,15 +133,22 @@ async function go(input, mode = "push", notice = "") {
             logout.disabled = true;
             try {
                 const response = await active.logout();
+                if (response.status === 401) {
+                    if (active === session) endSession(loginFor(new URL(location.href)), "Paskyra pasikeitė. Atnaujinkite puslapį.");
+                    return;
+                }
                 if (!response.ok) throw new Error("Atsijungti nepavyko (HTTP " + response.status + ").");
+                accountChanges?.postMessage({ logout: active.sessionId });
                 if (active === session) endSession(new URL("/login.html", location.origin), "Atsijungei.");
             } catch (error) {
                 message.textContent = error.message || "Nepavyko susisiekti su serveriu.";
             } finally { logout.disabled = false; }
         });
-        if (url.pathname === "/inventory.html") await showInventory(main, active, roles, url);
-        else if (url.pathname === "/users.html") await showUsers(main, active, screenLifetime.signal);
-        else await showReservations(main, active, screenLifetime.signal);
+        const show = await loadView(url.pathname);
+        if (ticket !== navigation || active !== session) return;
+        if (typeof show !== "function") throw new Error("Puslapio failai nesuderinti. Atnaujinkite puslapį klavišais „Ctrl + F5“.");
+        if (url.pathname === "/inventory.html") await show(main, active, roles, url);
+        else await show(main, active, screenLifetime.signal);
     } catch (error) {
         if (ticket === navigation) navigationMessage.textContent = error.message || "Nepavyko įkelti puslapio.";
     }
@@ -146,6 +162,14 @@ function endSession(url, notice) {
     go(url, "replace", notice);
 }
 
+function startSession(result) {
+    const active = createApiSession(result, () => {
+        if (session === active) endSession(loginFor(new URL(location.href)), "Sesija baigėsi. Prisijunk iš naujo.");
+    });
+    session = active;
+    roles = result.roles;
+}
+
 function bindLogin(main, url) {
     const form = main.querySelector("#loginForm");
     const button = form.querySelector("button");
@@ -156,10 +180,8 @@ function bindLogin(main, url) {
         button.disabled = true;
         try {
             const fields = new FormData(form);
-            const response = await fetch("/api/authentication/login-user", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ userName: fields.get("userName"), password: fields.get("password") })
+            const response = await sessionRequest("login-user", null, {
+                userName: fields.get("userName"), password: fields.get("password")
             });
             if (!response.ok) {
                 if (response.status === 401) message.textContent = "Prisijungti nepavyko. Patikrinkite duomenis arba pabandykite vėliau.";
@@ -169,11 +191,8 @@ function bindLogin(main, url) {
             }
             const result = await response.json();
             if (!main.isConnected) return;
-            const active = createApiSession(result, () => {
-                if (session === active) endSession(loginFor(new URL(location.href)), "Sesija baigėsi. Prisijunk iš naujo.");
-            });
-            session = active;
-            roles = Array.isArray(result.roles) ? result.roles : [];
+            startSession(result);
+            accountChanges?.postMessage({ login: session.sessionId });
             form.reset();
             await go(afterLogin(url), "replace");
         } catch (error) {
@@ -189,5 +208,42 @@ document.addEventListener("click", event => {
     event.preventDefault();
     go(link.href);
 });
-window.addEventListener("popstate", () => go(location.href, "pop"));
-go(location.href, "replace");
+accountChanges?.addEventListener("message", ({ data }) => {
+    if (!session) return;
+    if (data?.logout === session.sessionId || (data?.login && data.login !== session.sessionId))
+        endSession(loginFor(new URL(location.href)), "Sesija pasikeitė kitame skirtuke.");
+});
+
+async function start() {
+    // Tik po patikros sprendžiame, ar reikia prisijungimo formos.
+    let notice = "";
+    navigationMessage.textContent = "Tikrinama sesija…";
+    const waiting = setTimeout(() => {
+        navigationMessage.textContent = "Sesijos patikra užtruko. Uždarykite kitus sistemos skirtukus ir atnaujinkite šį puslapį.";
+    }, 5000);
+    try {
+        const response = await sessionRequest("refresh-token", "restore");
+        if (response.status === 200) startSession(await response.json());
+        else if (response.status === 401) notice = "Sesija baigėsi. Prisijunk iš naujo.";
+        else if (response.status !== 204) {
+            navigationMessage.textContent = response.status === 429
+                ? "Per daug užklausų. Po minutės atnaujinkite puslapį."
+                : "Nepavyko patikrinti sesijos (HTTP " + response.status + "). Atnaujinkite puslapį.";
+            return;
+        }
+    } catch (error) {
+        console.error("Sesijos patikra nepavyko.", error);
+        navigationMessage.textContent = typeof sessionRequest !== "function"
+            ? "Nepavyko įkelti naujos „api-session.js“ versijos. Atnaujinkite puslapį klavišais „Ctrl + F5“."
+            : "Nepavyko patikrinti sesijos. Patikrinkite ryšį ir atnaujinkite puslapį.";
+        return;
+    } finally {
+        clearTimeout(waiting);
+    }
+    window.addEventListener("popstate", () => go(location.href, "pop"));
+    await go(location.href, "replace", notice);
+}
+
+// Grįžus iš naršyklės puslapių podėlio, iš naujo patikriname slapuką.
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+start();

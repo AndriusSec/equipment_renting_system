@@ -2,6 +2,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -20,6 +21,7 @@ public static class InventorySecurity
         services.Configure<MvcOptions>(options => options.Filters.AddService<InventoryAccessFilter>());
     }
 
+    public const string SessionIdClaim = "inventory_session";
     public const string VersionClaim = "inventory_version";
 
     // Po rolės arba blokavimo pakeitimo senos prieigos teisės nebegalioja.
@@ -73,6 +75,16 @@ public sealed class InventoryAccessFilter : IAsyncActionFilter
 
         var actor = await _users.GetUserAsync(http.User);
         if (actor == null || await _users.IsLockedOutAsync(actor) || !InventorySecurity.IsCurrent(http.User, actor))
+        {
+            context.Result = new UnauthorizedResult();
+            return;
+        }
+
+        // Atsijungimas iš karto panaikina ir šios sesijos dar galiojančius JWT.
+        var id = http.User.FindFirst(InventorySecurity.SessionIdClaim)?.Value;
+        if (!int.TryParse(id, out var sessionId) ||
+            !await _db.RefreshTokens.AnyAsync(t => t.Id == sessionId && t.UserId == actor.Id &&
+                !t.IsRevoked && t.DateExpire > DateTime.UtcNow, http.RequestAborted))
         {
             context.Result = new UnauthorizedResult();
             return;

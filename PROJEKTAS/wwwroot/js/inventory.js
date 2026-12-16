@@ -1,4 +1,4 @@
-﻿import { requireSuccess } from "./api-response.js";
+import { requireSuccess } from "./api-response.js";
 
 function button(text) {
     const element = document.createElement("button");
@@ -19,11 +19,11 @@ function equipmentQr(item) {
         imageUrl.searchParams.set("size", "160x160");
         imageUrl.searchParams.set("qzone", "4");
         const image = new Image(160, 160);
-        image.alt = "Įrangos " + item.inventoryNumber + " QR kodas";
+        image.alt = "Irangos " + item.inventoryNumber + " QR kodas";
         image.onload = () => control.replaceWith(image);
         image.onerror = () => {
             control.disabled = false;
-            control.textContent = "Nepavyko įkelti QR. Bandyti dar kartą";
+            control.textContent = "Nepavyko įkelti QR. Bandyti dar karta";
         };
         image.src = imageUrl.href;
     });
@@ -45,7 +45,7 @@ export async function showInventory(main, session, roles, url) {
             if (!row.hidden) visible++;
         }
         empty.hidden = visible > 0;
-        empty.textContent = list.children.length ? "Tokios įrangos nerasta." : "Įrangos sąrašas tuščias.";
+        empty.textContent = list.children.length ? "Tokios įrangos nerasta." : "Įrangos sąrašas tuščias";
     }
 
     function addRow(item) {

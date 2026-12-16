@@ -2,9 +2,9 @@
 {
     public class AuthResultVM
     {
-        public string AccessToken { get; set; }
+        public string AccessToken { get; set; } = string.Empty;
 
-        public string RefreshToken { get; set; }
+        public int SessionId { get; set; }
 
         public DateTime ExpiresAt { get; set; }
 

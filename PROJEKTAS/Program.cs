@@ -122,6 +122,9 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapGet("/", () => Results.Redirect("/login.html"));
+app.MapControllers();
+
 app.MapControllers();
 
 PROJEKTASContext.SeedRoles(app).Wait();

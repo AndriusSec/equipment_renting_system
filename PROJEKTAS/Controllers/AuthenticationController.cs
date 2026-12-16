@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -16,28 +17,24 @@ namespace PROJEKTAS.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [AllowAnonymous]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public class AuthenticationController : ControllerBase
     {
         private readonly UserManager<User> _userManager;
-        private readonly RoleManager<IdentityRole> _roleManager;
         private readonly PROJEKTASContext _context;
         private readonly IConfiguration _configuration;
 
-        //Refresh tokens
-        private readonly TokenValidationParameters _tokenValidationParameters;
+        private const string CookieName = "__Secure-PROJEKTAS.Refresh";
+        private const string SessionHeader = "X-Inventory-Session";
+        private static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(7);
 
-        public AuthenticationController(UserManager<User> userManager,
-            RoleManager<IdentityRole> roleManager,
-            PROJEKTASContext context,
-            IConfiguration configuration,
-            TokenValidationParameters tokenValidationParameters)
+        public AuthenticationController(UserManager<User> userManager, PROJEKTASContext context,
+            IConfiguration configuration)
         {
             _userManager = userManager;
-            _roleManager = roleManager;
             _context = context;
             _configuration = configuration;
-            _tokenValidationParameters = tokenValidationParameters;
         }
 
         [HttpPost("register-user")]
@@ -89,8 +86,10 @@ namespace PROJEKTAS.Controllers
 
         [EnableRateLimiting("login")]
         [HttpPost("login-user")]
+        [Consumes("application/json")]
         public async Task<IActionResult> Login([FromBody] LoginVM payload)
         {
+            if (!SameOrigin()) return StatusCode(403);
             if (!ModelState.IsValid)
             {
                 return BadRequest("Užpildykite visus privalomus laukus.");
@@ -103,42 +102,92 @@ namespace PROJEKTAS.Controllers
                 return Unauthorized();
             }
 
-            // Generuojame JWT žetoną
-            var tokenValue = await GenerateJwtTokenAsync(user, "");
+            var secret = NewSecret();
+            var now = DateTime.UtcNow;
+            var session = new RefreshToken
+            {
+                UserId = user.Id,
+                JwtId = Guid.NewGuid().ToString(),
+                DateAdded = now,
+                DateExpire = now.Add(SessionLifetime),
+                Token = HashRefreshToken(user, secret)
+            };
+            _context.RefreshTokens.Add(session);
+            await _context.SaveChangesAsync();
 
-            return Ok(tokenValue);
+            var result = await GenerateJwtTokenAsync(user, session.Id, session.JwtId);
+            SetCookie(session, secret);
+            return Ok(result);
         }
 
-        private static string HashRefreshToken(string token)
+        // Naršyklė siunčia id ir atsitiktinę paslaptį. Vien id prieigos nesuteikia.
+        private static string NewSecret() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+
+        private static string HashRefreshToken(User user, string secret)
         {
-            var bytes = Encoding.Unicode.GetBytes(token);
-            var hash = SHA256.HashData(bytes);
-            return "sha256:" + Convert.ToHexString(hash);
+            // Pasikeitus paskyros saugumo versijai, sena žetono maiša nebetiks.
+            var bytes = Encoding.UTF8.GetBytes($"{user.Id}:{user.SecurityStamp}:{secret}");
+            return "sha256:" + Convert.ToHexString(SHA256.HashData(bytes));
         }
 
-        private async Task<AuthResultVM> GenerateJwtTokenAsync(User user, string existingRefreshToken)
+        private static CookieOptions CookieSettings() => new()
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Path = "/api/authentication"
+        };
+
+        private void SetCookie(RefreshToken session, string secret)
+        {
+            var options = CookieSettings();
+            // SQL Server datetime2 nesaugo DateTime.Kind. Galiojimo terminas po F5 nesikeičia.
+            options.Expires = DateTime.SpecifyKind(session.DateExpire, DateTimeKind.Utc);
+            Response.Cookies.Append(CookieName, $"{session.Id}.{secret}", options);
+        }
+
+        private bool SameOrigin() =>
+            Request.Headers["Sec-Fetch-Site"].ToString() is "" or "same-origin";
+
+        private async Task<RefreshToken?> ReadSessionAsync()
+        {
+            var parts = Request.Cookies[CookieName]?.Split('.', 2);
+            if (parts is not { Length: 2 } || !int.TryParse(parts[0], out var id) ||
+                id <= 0 || parts[1].Length != 64) return null;
+
+            var row = await _context.RefreshTokens.AsNoTracking().Include(t => t.User)
+                .SingleOrDefaultAsync(t => t.Id == id && !t.IsRevoked && t.DateExpire > DateTime.UtcNow);
+            if (row?.User == null || string.IsNullOrEmpty(row.User.SecurityStamp)) return null;
+
+            var hash = HashRefreshToken(row.User, parts[1]);
+            return CryptographicOperations.FixedTimeEquals(
+                Encoding.ASCII.GetBytes(row.Token), Encoding.ASCII.GetBytes(hash)) ? row : null;
+        }
+
+        private async Task<AuthResultVM> GenerateJwtTokenAsync(User user, int sessionId, string jwtId)
         {
             var authClaims = new List<Claim>()
             {
-                new Claim(ClaimTypes.Name, user.UserName),
+                new Claim(ClaimTypes.Name, user.UserName!),
                 new Claim(ClaimTypes.NameIdentifier, user.Id),
 
                 // Paskyros saugumo versija
-                PROJEKTAS.Services.InventorySecurity.SessionClaim(user),
+                InventorySecurity.SessionClaim(user),
 
-                new Claim(JwtRegisteredClaimNames.Email, user.Email),
-                new Claim(JwtRegisteredClaimNames.Sub, user.Email),
-                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+                new Claim(JwtRegisteredClaimNames.Email, user.Email!),
+                new Claim(JwtRegisteredClaimNames.Sub, user.Email!),
+                new Claim(InventorySecurity.SessionIdClaim, sessionId.ToString()),
+                new Claim(JwtRegisteredClaimNames.Jti, jwtId)
             };
 
-            //Add user roles
+            // Į prieigos žetoną visada įtraukiamos dabartinės rolės.
             var userRoles = await _userManager.GetRolesAsync(user);
             foreach (var userRole in userRoles)
             {
                 authClaims.Add(new Claim(ClaimTypes.Role, userRole));
             }
 
-            var authSigninKey = new SymmetricSecurityKey(Encoding.ASCII.GetBytes(_configuration["JWT:Secret"]));
+            var authSigninKey = new SymmetricSecurityKey(Encoding.ASCII.GetBytes(_configuration["JWT:Secret"]!));
 
             var token = new JwtSecurityToken(
                 issuer: _configuration["JWT:ValidIssuer"],
@@ -149,129 +198,71 @@ namespace PROJEKTAS.Controllers
                 );
 
             var jwtToken = new JwtSecurityTokenHandler().WriteToken(token);
-            var clientRefreshToken = existingRefreshToken;
-
-            if (string.IsNullOrEmpty(clientRefreshToken))
-            {
-                clientRefreshToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-                var now = DateTime.UtcNow;
-
-                _context.RefreshTokens.Add(new RefreshToken
-                {
-                    JwtId = token.Id,
-                    UserId = user.Id,
-                    IsRevoked = false,
-                    DateAdded = now,
-                    DateExpire = now.AddMonths(6),
-                    Token = HashRefreshToken(clientRefreshToken)
-                });
-
-                await _context.SaveChangesAsync();
-            }
-
             return new AuthResultVM
             {
                 AccessToken = jwtToken,
-                RefreshToken = clientRefreshToken,
+                SessionId = sessionId,
                 ExpiresAt = token.ValidTo,
                 Roles = userRoles
             };
         }
 
         [HttpPost("refresh-token")]
-        public async Task<IActionResult> RefreshToken([FromBody] TokenRequestVM payload)
+        public async Task<IActionResult> RefreshToken()
         {
-            var handler = new JwtSecurityTokenHandler { MapInboundClaims = false };
+            // Atskira antraštė būtina visoms slapuku tvirtinamoms užklausoms.
+            var expected = Request.Headers[SessionHeader].ToString();
+            if (!SameOrigin() || string.IsNullOrEmpty(expected)) return StatusCode(403);
+            if (expected == "restore" && !Request.Cookies.ContainsKey(CookieName)) return NoContent();
 
-            if (string.IsNullOrWhiteSpace(payload.RefreshToken) ||
-                !handler.CanReadToken(payload.AccessToken))
-            {
-                return BadRequest("Reikalinga žetonų pora");
-            }
-
-            // Tik šiam veiksmui priimame JWT, kurio galiojimas jau pasibaigė.
-            var parameters = _tokenValidationParameters.Clone();
-            parameters.ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 };
-            parameters.LifetimeValidator = (notBefore, expires, _, _) =>
-                expires.HasValue &&
-                expires.Value <= DateTime.UtcNow &&
-                (!notBefore.HasValue || notBefore.Value <= expires.Value);
-
-            ClaimsPrincipal principal;
-            try
-            {
-                principal = handler.ValidateToken(payload.AccessToken, parameters, out _);
-            }
-            catch (SecurityTokenException)
-            {
+            var session = await ReadSessionAsync();
+            if (session == null || await _userManager.IsLockedOutAsync(session.User))
                 return Unauthorized();
-            }
-            catch (ArgumentException)
-            {
-                return BadRequest("Netinkamas JWT formatas");
-            }
 
-            var userId = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            var oldJwtId = principal.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
+            // Senas skirtukas negali pakartoti operacijos kitos paskyros vardu.
+            if (expected != "restore" && expected != session.Id.ToString()) return Unauthorized();
 
-            if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(oldJwtId))
-            {
-                return Unauthorized();
-            }
+            var secret = NewSecret();
+            var hash = HashRefreshToken(session.User, secret);
+            var jwtId = Guid.NewGuid().ToString();
+            var result = await GenerateJwtTokenAsync(session.User, session.Id, jwtId);
 
-            var submittedHash = HashRefreshToken(payload.RefreshToken);
+            // Tik viena užklausa gali pakeisti tą pačią žetono versiją.
+            var changed = await _context.RefreshTokens
+                .Where(t => t.Id == session.Id && t.Token == session.Token && !t.IsRevoked &&
+                    t.DateExpire > DateTime.UtcNow)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(t => t.JwtId, jwtId)
+                    .SetProperty(t => t.Token, hash));
+            if (changed != 1) return Unauthorized();
 
-            var activeToken = _context.RefreshTokens.Where(token =>
-                token.UserId == userId &&
-                token.JwtId == oldJwtId &&
-                token.Token == submittedHash &&
-                !token.IsRevoked &&
-                token.DateExpire > DateTime.UtcNow);
-
-            if (!await activeToken.AnyAsync())
-            {
-                return Unauthorized();
-            }
-
-            var user = await _userManager.FindByIdAsync(userId);
-
-            // Tikriname, ar naudotojas egzistuoja,
-            // nėra užblokuotas ir jo saugumo versija nepasikeitė
-            if (user is null ||
-                await _userManager.IsLockedOutAsync(user) ||
-                !PROJEKTAS.Services.InventorySecurity.IsCurrent(principal, user))
-            {
-                return Unauthorized();
-            }
-
-            var randomBytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
-            var newRefreshToken = Convert.ToHexString(randomBytes);
-            var result = await GenerateJwtTokenAsync(user, newRefreshToken);
-            var newJwtId = handler.ReadJwtToken(result.AccessToken).Id;
-            var newRefreshHash = HashRefreshToken(newRefreshToken);
-
-            var updatedRows = await activeToken.ExecuteUpdateAsync(update => update
-                .SetProperty(token => token.JwtId, newJwtId)
-                .SetProperty(token => token.Token, newRefreshHash));
-
-            if (updatedRows != 1)
-            {
-                return Unauthorized();
-            }
-
+            SetCookie(session, secret);
             return Ok(result);
         }
 
         [HttpPost("logout")]
-        public async Task<IActionResult> Logout([FromBody] LogoutVM payload)
+        public async Task<IActionResult> Logout()
         {
-            var submittedHash = HashRefreshToken(payload.RefreshToken);
+            if (!SameOrigin() || !int.TryParse(Request.Headers[SessionHeader].ToString(), out var id))
+                return StatusCode(403);
 
+            var session = await ReadSessionAsync();
+            if (session != null && session.Id != id) return Unauthorized();
+
+            // HTTP klientas be slapukų gali atšaukti tik savo galiojančio JWT sesiją.
+            var ownerId = session?.UserId;
+            if (ownerId == null && User.Identity?.IsAuthenticated == true &&
+                User.FindFirst(InventorySecurity.SessionIdClaim)?.Value == id.ToString())
+            {
+                ownerId = _userManager.GetUserId(User);
+            }
+            if (ownerId == null) return Unauthorized();
+
+            // Jei žetonas ką tik pasikeitė, vis tiek atšaukiame tą pačią sesiją.
             await _context.RefreshTokens
-                .Where(token => token.Token == submittedHash && !token.IsRevoked)
-                .ExecuteUpdateAsync(update => update
-                    .SetProperty(token => token.IsRevoked, true));
-
+                .Where(t => t.Id == id && t.UserId == ownerId && !t.IsRevoked)
+                .ExecuteUpdateAsync(update => update.SetProperty(t => t.IsRevoked, true));
+            Response.Cookies.Delete(CookieName, CookieSettings());
             return NoContent();
         }
     }

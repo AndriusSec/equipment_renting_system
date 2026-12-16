@@ -1,31 +1,45 @@
-﻿// One instance per login. Tokens live only in this page's memory.
+﻿// Skirtukai dalijasi tuo pačiu HttpOnly slapuku. Jo reikšmės JS neskaito.
+function sessionRequest(action, sessionId, login, accessToken) {
+    const headers = {};
+    if (accessToken) headers.Authorization = "Bearer " + accessToken;
+    if (login) headers["Content-Type"] = "application/json";
+    else headers["X-Inventory-Session"] = String(sessionId);
+
+    const send = () => fetch("/api/authentication/" + action, {
+        method: "POST",
+        headers,
+        mode: "same-origin",
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        body: login ? JSON.stringify(login) : undefined
+    });
+    // Tik vienas skirtukas vienu metu gali pakeisti slapuką.
+    return navigator.locks ? navigator.locks.request("inventory-auth", send) : send();
+}
+
 function createApiSession(loginResult, onExpired) {
+    const sessionId = loginResult.sessionId;
     let accessToken = loginResult.accessToken;
-    let refreshToken = loginResult.refreshToken;
     let refreshInProgress = null;
     let loggingOut = false;
 
-    if (!accessToken || !refreshToken) {
-        throw new Error("Prisijungimo atsakyme trūksta žetonų.");
+    if (!accessToken || !Number.isInteger(sessionId) || !Array.isArray(loginResult.roles)) {
+        throw new Error("Nepavyko gauti prisijungimo duomenų. Atnaujinkite puslapį.");
     }
 
     async function refresh() {
-        const response = await fetch("/api/authentication/refresh-token", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ accessToken, refreshToken })
-        });
-
-        if (response.ok) {
-            const pair = await response.json();
-            if (!pair.accessToken || !pair.refreshToken) {
-                throw new Error("Atnaujinimo atsakyme trūksta žetonų.");
+        const response = await sessionRequest("refresh-token", sessionId);
+        if (response.status === 200) {
+            const result = await response.json();
+            if (result.sessionId !== sessionId || !result.accessToken) {
+                accessToken = "";
+                onExpired();
+                return new Response(null, { status: 401 });
             }
-            accessToken = pair.accessToken;
-            refreshToken = pair.refreshToken;
-        } else if ([400, 401, 403].includes(response.status) && !loggingOut) {
+            accessToken = result.accessToken;
+        } else if ([401, 403].includes(response.status) && !loggingOut) {
             accessToken = "";
-            refreshToken = "";
             onExpired();
         }
         return response;
@@ -45,7 +59,7 @@ function createApiSession(loginResult, onExpired) {
         const response = await fetch(url, { ...options, headers });
         if (response.status !== 401 || loggingOut || !accessToken) return response;
 
-        // A different request might already have replaced the rejected token.
+        // Kelioms užklausoms gavus 401, žetonas atnaujinamas tik kartą.
         if (accessToken === initialToken) {
             refreshInProgress ??= refresh().finally(() => { refreshInProgress = null; });
             const refreshed = await refreshInProgress;
@@ -57,7 +71,6 @@ function createApiSession(loginResult, onExpired) {
         const retry = await fetch(url, { ...options, headers });
         if (retry.status === 401 && !loggingOut && accessToken) {
             accessToken = "";
-            refreshToken = "";
             onExpired();
         }
         return retry;
@@ -66,22 +79,14 @@ function createApiSession(loginResult, onExpired) {
     async function logout() {
         loggingOut = true;
         try {
-            // A refresh already in flight may rotate the token we need to revoke.
-            if (refreshInProgress) await refreshInProgress;
-            const response = await fetch("/api/authentication/logout", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ refreshToken })
-            });
-            if (response.ok) {
-                accessToken = "";
-                refreshToken = "";
-            }
+            if (refreshInProgress) await Promise.allSettled([refreshInProgress]);
+            const response = await sessionRequest("logout", sessionId, null, accessToken);
+            if (response.ok || response.status === 401) accessToken = "";
             return response;
         } finally {
             loggingOut = false;
         }
     }
 
-    return { send, logout };
+    return { send, logout, sessionId };
 }

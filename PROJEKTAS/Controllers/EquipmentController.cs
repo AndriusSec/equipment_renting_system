@@ -63,7 +63,7 @@ namespace PROJEKTAS.Controllers
                 from equipment in _context.EquipmentItems
                 join category in _context.EquipmentCategories
                     on equipment.CategoryId equals category.Id
-                orderby equipment.Id
+                orderby equipment.Id descending
                 select new
                 {
                     equipment.Id,
@@ -115,7 +115,7 @@ namespace PROJEKTAS.Controllers
 
             if (!await _context.EquipmentCategories.AnyAsync(c => c.Id == newEquipment.CategoryId))
             {
-                return BadRequest(new { message = "Pasirinkta kategorija neegzistuoja." });
+                return BadRequest(new { message = "Pasirinkta kategorija neegzistuoja" });
             }
 
             _context.EquipmentItems.Add(newEquipment);

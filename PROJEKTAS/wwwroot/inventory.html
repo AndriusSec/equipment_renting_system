@@ -5,9 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Įrangos inventorius | Įrangos inventorius</title>
     <link rel="stylesheet" href="/inventory-app.css">
-    <script defer src="/api-session.js"></script>
-    <script defer src="/equipment-reservations.js"></script>
-    <script type="module" src="/js/app.js"></script>
+    <script type="module" src="/js/app.js?v=3"></script>
 </head>
 <body>
     <main data-screen="inventory" hidden>
@@ -28,6 +26,40 @@
         <input id="equipmentSearch" type="search" placeholder="Pvz., IR-001">
         <p id="emptyList" hidden></p>
         <ul class="items" id="equipmentList"></ul>
+
+        <!-- Iš šio šablono JS sukuria po kortelę kiekvienam įrankiui. -->
+        <template id="equipmentTemplate">
+            <li>
+                <h2></h2>
+                <button type="button" data-qr>Rodyti QR</button>
+                <button type="button" data-edit>Keisti pavadinimą</button>
+                <button type="button" data-remove>Ištrinti</button>
+                <details>
+                    <summary>Aprašymas</summary>
+                    <p data-category></p>
+                    <p data-description></p>
+                </details>
+            </li>
+        </template>
+
+        <template id="reservationTemplate">
+            <div>
+                <button type="button" aria-expanded="false">Rezervuoti</button>
+                <div data-panel hidden>
+                    <form>
+                        <fieldset>
+                            <legend></legend>
+                            <label>Nuo <input type="datetime-local" name="startsAt" required></label>
+                            <label>Iki <input type="datetime-local" name="endsAt" required></label>
+                            <button type="submit">Pateikti prašymą</button>
+                        </fieldset>
+                    </form>
+                    <p role="status"></p>
+                    <p data-availability></p>
+                    <ul></ul>
+                </div>
+            </div>
+        </template>
     </main>
     <p id="navigationMessage" role="alert"></p>
     <noscript>Puslapiui reikalingas įjungtas „JavaScript“</noscript>

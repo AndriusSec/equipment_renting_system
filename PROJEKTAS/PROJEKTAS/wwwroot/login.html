@@ -1,0 +1,25 @@
+﻿<!doctype html>
+<html lang="lt">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Prisijungimas prie įrangos inventoriaus | Įrangos inventorius</title>
+    <link rel="stylesheet" href="/inventory-app.css">
+    <script type="module" src="/js/app.js?v=3"></script>
+</head>
+<body>
+    <main data-screen="login" hidden>
+
+        <h1 tabindex="-1">Prisijungimas prie įrangos inventoriaus</h1>
+        <form id="loginForm" method="post">
+            <label>Naudotojo vardas <input name="userName" autocomplete="username" required></label>
+            <label>Slaptažodis <input name="password" type="password" autocomplete="current-password" required></label>
+            <button type="submit">Prisijungti</button>
+        </form>
+        <p role="status" data-message></p>
+        <a href="/register.html">Sukurti paskyrą</a>
+    </main>
+    <p id="navigationMessage" role="alert">Įkeliamas prisijungimo puslapis. Jei šis pranešimas lieka ekrane, atnaujinkite puslapį klavišais „Ctrl + F5“.</p>
+    <noscript>Puslapiui reikalingas įjungtas „JavaScript“.</noscript>
+</body>
+</html>

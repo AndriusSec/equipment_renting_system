@@ -5,9 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Naudotojai | Įrangos inventorius</title>
     <link rel="stylesheet" href="/inventory-app.css">
-    <script defer src="/api-session.js"></script>
-    <script defer src="/equipment-reservations.js"></script>
-    <script type="module" src="/js/app.js"></script>
+    <script type="module" src="/js/app.js?v=3"></script>
 </head>
 <body>
     <main data-screen="users" hidden>
@@ -22,6 +20,22 @@
             <summary>Veiksmų istorija</summary>
             <ol id="events"></ol>
         </details>
+
+        <template id="accountTemplate">
+            <li>
+                <h2></h2>
+                <strong class="reservation-state"></strong>
+                <div class="reservation-actions">
+                    <select>
+                        <option value="User">Klientas (User)</option>
+                        <option value="Manager">Vadybininkas (Manager)</option>
+                        <option value="Admin">Administratorius (Admin)</option>
+                    </select>
+                    <button type="button" data-save disabled>Keisti rolę</button>
+                    <button type="button" data-lock></button>
+                </div>
+            </li>
+        </template>
     </main>
     <p id="navigationMessage" role="alert"></p>
     <noscript>Puslapiui reikalingas įjungtas „JavaScript“.</noscript>

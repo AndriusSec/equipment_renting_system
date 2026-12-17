@@ -1,140 +1,128 @@
-﻿function createReservationControl(item, session) {
-    const root = document.createElement("div");
-    const openButton = document.createElement("button");
-    openButton.type = "button";
-    openButton.textContent = "Rezervuoti";
-    openButton.setAttribute("aria-expanded", "false");
+import { getJson, requireSuccess, sendJson } from "./js/api-response.js?v=2";
 
-    const panel = document.createElement("div");
-    panel.hidden = true;
+const localTime = new Intl.DateTimeFormat("lt-LT", { dateStyle: "short", timeStyle: "short" });
+
+export function createReservationControl(item, session, template) {
+    const root = template.content.firstElementChild.cloneNode(true);
+    const openButton = root.querySelector("button");
+    const panel = root.querySelector("[data-panel]");
+    const form = panel.querySelector("form");
+    const controls = panel.querySelector("fieldset");
+    const status = panel.querySelector("[role=status]");
+    const availability = panel.querySelector("[data-availability]");
+    const list = panel.querySelector("ul");
+    const path = "/api/equipment/" + item.id + "/reservations";
+
     panel.id = "reservation-panel-" + item.id;
     openButton.setAttribute("aria-controls", panel.id);
+    form.querySelector("legend").textContent = "Rezervuoti: " + item.name;
+    openButton.addEventListener("click", togglePanel);
+    form.addEventListener("submit", reserve);
 
-    const form = document.createElement("form");
-    const controls = document.createElement("fieldset");
-    const title = document.createElement("legend");
-    title.textContent = "Rezervuoti: " + item.name;
-    controls.append(title);
-    function timeField(name) {
-        const label = document.createElement("label");
-        label.textContent = name + " ";
-        const input = document.createElement("input");
-        input.type = "datetime-local";
-        input.required = true;
-        label.append(input);
-        controls.append(label, " ");
-        return input;
+    function togglePanel() {
+        panel.hidden = !panel.hidden;
+        openButton.setAttribute("aria-expanded", String(!panel.hidden));
+        if (!panel.hidden) {
+            status.textContent = "";
+            loadSlots();
+        }
     }
-    const start = timeField("Nuo");
-    const end = timeField("Iki");
-    const confirm = document.createElement("button");
-    confirm.type = "submit";
-    confirm.textContent = "Pateikti prašymą";
-    controls.append(confirm);
-    form.append(controls);
 
-    const status = document.createElement("p");
-    status.setAttribute("role", "status");
-    const availability = document.createElement("p");
-    const list = document.createElement("ul");
-    panel.append(form, status, availability, list);
-    root.append(openButton, panel);
-
-    const url = "/api/equipment/" + item.id + "/reservations";
-    const format = new Intl.DateTimeFormat("lt-LT", { dateStyle: "short", timeStyle: "short" });
-    let busy = false;
-    async function checkResponse(response) {
-        if (response.ok) return;
-        const error = await response.json().catch(() => null);
-        throw new Error(error?.message || "Užklausa nepavyko (HTTP " + response.status + ").");
+    function setBusy(busy) {
+        openButton.disabled = busy;
+        controls.disabled = busy;
+        list.inert = busy;
     }
 
     async function loadSlots() {
-        const response = await session.send(url, { cache: "no-store" });
-        await checkResponse(response);
-        const slots = await response.json();
-        list.replaceChildren();
-        availability.textContent = slots.length
-            ? "Užimti laikotarpiai (vietos laiku)"
-            : "Ši įranga neturi būsimų ar vykstančių rezervacijų.";
-        for (const slot of slots) {
-            const row = document.createElement("li");
-            row.textContent = format.format(new Date(slot.startsAtUtc))
-                + " – " + format.format(new Date(slot.endsAtUtc));
-            if (slot.isMine) {
-                row.append(slot.awaitingApproval
-                    ? " · Jūsų rezervacija laukia patvirtinimo "
-                    : " · Jūsų rezervacija patvirtinta ");
-                const cancel = document.createElement("button");
-                cancel.type = "button";
-                cancel.textContent = "Atšaukti";
-                cancel.addEventListener("click", () => {
-                    if (!window.confirm("Atšaukti šią rezervaciją?")) return;
-                    run(async () => {
-                        await checkResponse(await session.send(url + "/" + slot.id, { method: "DELETE" }));
-                        status.textContent = "Rezervacija atšaukta.";
-                    });
-                });
-                row.append(cancel);
+        setBusy(true);
+        try {
+            const slots = await getJson(session, path);
+            list.replaceChildren();
+            availability.textContent = "Užimti laikotarpiai (vietos laiku)";
+            if (slots.length === 0) {
+                availability.textContent = "Ši įranga neturi būsimų ar vykstančių rezervacijų.";
             }
-            list.append(row);
-        }
-    }
-
-    async function run(action) {
-        if (busy) return;
-        busy = true;
-        openButton.disabled = true;
-        controls.disabled = true;
-        status.textContent = "";
-        try {
-            if (action) await action();
-        } catch (error) {
-            status.textContent = error.message || "Nepavyko susisiekti su serveriu.";
-        }
-        try {
-            await loadSlots();
+            for (const slot of slots) addSlot(slot);
         } catch {
             list.replaceChildren();
             availability.textContent = "Užimtumo gauti nepavyko. Uždaryk ir dar kartą atverk rezervavimą.";
         } finally {
-            openButton.disabled = false;
-            controls.disabled = false;
-            busy = false;
+            setBusy(false);
         }
     }
 
-    openButton.addEventListener("click", () => {
-        panel.hidden = !panel.hidden;
-        openButton.setAttribute("aria-expanded", String(!panel.hidden));
-        if (!panel.hidden) run();
-    });
+    function addSlot(slot) {
+        const row = document.createElement("li");
+        const start = localTime.format(new Date(slot.startsAtUtc));
+        const end = localTime.format(new Date(slot.endsAtUtc));
+        row.textContent = start + " – " + end;
 
-    form.addEventListener("submit", event => {
+        if (slot.isMine) {
+            if (slot.awaitingApproval) row.append(" · Jūsų rezervacija laukia patvirtinimo ");
+            else row.append(" · Jūsų rezervacija patvirtinta ");
+
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "Atšaukti";
+            button.onclick = function () { cancel(slot.id); };
+            row.append(button);
+        }
+        list.append(row);
+    }
+
+    async function cancel(id) {
+        if (controls.disabled || !window.confirm("Atšaukti šią rezervaciją?")) return;
+        setBusy(true);
+        status.textContent = "";
+        try {
+            const response = await session.send(path + "/" + id, { method: "DELETE" });
+            await requireSuccess(response);
+            status.textContent = "Rezervacija atšaukta.";
+        } catch (error) {
+            status.textContent = error.message;
+        }
+        await loadSlots();
+    }
+
+    async function reserve(event) {
         event.preventDefault();
-        const from = new Date(start.value);
-        const until = new Date(end.value);
-        if (!Number.isFinite(+from) || !Number.isFinite(+until) || from <= new Date() || until <= from) {
+        if (controls.disabled) return;
+        const fields = new FormData(form);
+        const start = new Date(fields.get("startsAt"));
+        const end = new Date(fields.get("endsAt"));
+        if (!validPeriod(start, end)) {
             status.textContent = "Pasirink būsimą pradžią ir už ją vėlesnę pabaigą.";
             return;
         }
-        run(async () => {
-            const response = await session.send(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ startsAt: from.toISOString(), endsAt: until.toISOString() })
-            });
-            await checkResponse(response);
+
+        // Formoje laikas vietinis. Serveriui siunčiame UTC.
+        const data = { startsAt: start.toISOString(), endsAt: end.toISOString() };
+        setBusy(true);
+        status.textContent = "";
+        try {
+            const response = await sendJson(session, "POST", path, data);
+            await requireSuccess(response);
             const receipt = await response.json();
             form.reset();
-            if (receipt.decision === "Approved") {
-                status.textContent = "Jūsų rezervacija jau patvirtinta.";
-            } else if (response.status === 200) {
-                status.textContent = "Prašymas jau pateiktas. Laukiama patvirtinimo.";
-            } else {
-                status.textContent = "Prašymas pateiktas. Sprendimą matysite skiltyje „Mano rezervacijos“.";
-            }
-        });
-    });
+            status.textContent = resultMessage(receipt, response.status);
+        } catch (error) {
+            status.textContent = error.message;
+        }
+        // Net ir atmetus prašymą kitas klientas jau galėjo užimti šį laiką.
+        await loadSlots();
+    }
+
     return root;
+}
+
+function validPeriod(start, end) {
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return false;
+    return start > new Date() && end > start;
+}
+
+function resultMessage(receipt, status) {
+    if (receipt.decision === "Approved") return "Jūsų rezervacija jau patvirtinta.";
+    if (status === 200) return "Prašymas jau pateiktas. Laukiama patvirtinimo.";
+    return "Prašymas pateiktas. Sprendimą matysite skiltyje „Mano rezervacijos“.";
 }
